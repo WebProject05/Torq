@@ -44,33 +44,60 @@ func (st styler) green(text string) string  { return st.wrap("\033[1;32m", text)
 func (st styler) yellow(text string) string { return st.wrap("\033[1;33m", text) }
 func (st styler) red(text string) string    { return st.wrap("\033[1;31m", text) }
 
-// PrintTerminal formats the benchmark summary into a clean, human-readable terminal report.
+// PrintTerminal formats the benchmark summary into a professional-grade analytics terminal report.
 func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 	var b strings.Builder
 	st := newStyler(cfg)
 
-	b.WriteString(fmt.Sprintf("\n%s %s\n", st.bold("Running"), fmt.Sprintf("%s test @ %s", cfg.Duration, cfg.URL)))
-	b.WriteString(st.dim(fmt.Sprintf("  %d thread(s) and %d connection(s)", cfg.Threads, cfg.Connections)))
+	const bannerW = 88
+	method := cfg.Method
+	if method == "" {
+		method = "GET"
+	}
+	keepAlive := "Keep-Alive: ON"
+	if cfg.DisableKeepAlives {
+		keepAlive = "Keep-Alive: OFF"
+	}
+
+	// Executive Summary Banner
+	b.WriteString("\n")
+	b.WriteString(st.dim("╭─ ") + st.cyan("GORK BENCHMARK ANALYTICS") + st.dim(" "+strings.Repeat("─", bannerW-29)+"╮") + "\n")
+	b.WriteString(st.dim("│ ") + padTermVisible(fmt.Sprintf("%s %s", st.bold("Running"), fmt.Sprintf("%s test @ %s", cfg.Duration, cfg.URL)), bannerW-4) + st.dim(" │") + "\n")
+
+	meta := fmt.Sprintf("%d thread(s) · %d connection(s) · %s · %s", cfg.Threads, cfg.Connections, method, keepAlive)
 	if cfg.Rate > 0 {
-		b.WriteString(st.dim(fmt.Sprintf(" | target rate: %d req/sec", cfg.Rate)))
+		meta += fmt.Sprintf(" · rate %d/s", cfg.Rate)
 	}
 	if cfg.Warmup > 0 {
-		b.WriteString(st.dim(fmt.Sprintf(" | warmup: %s", cfg.Warmup)))
+		meta += fmt.Sprintf(" · warmup %s", cfg.Warmup)
 	}
-	b.WriteString("\n\n")
+	b.WriteString(st.dim("│ ") + padTermVisible(st.dim(meta), bannerW-4) + st.dim(" │") + "\n")
+	b.WriteString(st.dim("├"+strings.Repeat("─", bannerW-2)+"┤") + "\n")
 
-	// Quick Highlights Bar
-	errLabel := st.green(fmt.Sprintf("%.2f%% (%d)", s.Availability.ErrorRate, s.Failed))
+	errStyled := st.green(fmt.Sprintf("%.2f%% (%d err)", s.Availability.SuccessRate, s.Failed))
 	if s.Failed > 0 {
-		errLabel = st.red(fmt.Sprintf("%.2f%% (%d)", s.Availability.ErrorRate, s.Failed))
+		errStyled = st.red(fmt.Sprintf("%.2f%% (%d err)", s.Availability.SuccessRate, s.Failed))
 	}
-	b.WriteString(fmt.Sprintf("%s  RPS: %s  |  Avg: %s  |  P95: %s  |  Errors: %s\n\n",
-		st.cyan("Summary:"),
+	kpiLine := fmt.Sprintf("RPS: %s  |  P95: %s  |  Avail: %s  |  DL: %s/s",
 		st.bold(fmt.Sprintf("%.2f", s.RequestsPerSec)),
-		formatDuration(s.Latency.Avg),
-		formatDuration(s.Latency.P95),
-		errLabel,
-	))
+		st.bold(formatDuration(s.Latency.P95)),
+		errStyled,
+		formatBytes(int64(s.Transfer.DownloadRate)),
+	)
+	b.WriteString(st.dim("│ ") + padTermVisible(kpiLine, bannerW-4) + st.dim(" │") + "\n")
+
+	if s.Analytics != nil {
+		apdexStyled := st.green(fmt.Sprintf("%.2f (%s)", s.Analytics.ApdexScore, s.Analytics.ApdexRating))
+		if s.Analytics.ApdexScore < 0.70 {
+			apdexStyled = st.red(fmt.Sprintf("%.2f (%s)", s.Analytics.ApdexScore, s.Analytics.ApdexRating))
+		} else if s.Analytics.ApdexScore < 0.85 {
+			apdexStyled = st.yellow(fmt.Sprintf("%.2f (%s)", s.Analytics.ApdexScore, s.Analytics.ApdexRating))
+		}
+		analyticsLine := fmt.Sprintf("Apdex (T=%dms): %s  |  Tail Skew (P99/P50): %.1fx  |  Jitter (CV): %.1f%%",
+			s.Analytics.ApdexTargetMs, apdexStyled, s.Analytics.TailRatio, s.Analytics.JitterCVPct)
+		b.WriteString(st.dim("│ ") + padTermVisible(analyticsLine, bannerW-4) + st.dim(" │") + "\n")
+	}
+	b.WriteString(st.dim("╰"+strings.Repeat("─", bannerW-2)+"╯") + "\n\n")
 
 	// 1. Breakpoint Saturation Banner (if triggered or run)
 	if s.Breakpoint != nil {
@@ -114,9 +141,12 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 	// 4. Latency Distribution Histogram
 	if len(s.Histogram) > 0 {
 		b.WriteString(st.cyan("Latency Distribution:") + "\n")
+		b.WriteString(fmt.Sprintf("  %-10s %-22s  %6s  %6s  %s\n", "Bucket", "Distribution", "Share", "Cumul", "Count"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 62))) + "\n")
 		for _, bin := range s.Histogram {
 			bar := renderBar(bin.Pct, 20)
-			b.WriteString(fmt.Sprintf("  %-10s [%s] %5.1f%% (%d)\n", bin.Label, st.cyan(bar), bin.Pct, bin.Count))
+			b.WriteString(fmt.Sprintf("  %-10s [%s] %5.1f%%  %5.1f%%  (%d)\n",
+				bin.Label, st.cyan(bar), bin.Pct, bin.CumulPct, bin.Count))
 		}
 		b.WriteString("\n")
 	}
@@ -282,6 +312,28 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 	}
 
 	return b.String()
+}
+
+func padTermVisible(s string, width int) string {
+	vis := 0
+	inEsc := false
+	for _, r := range s {
+		if inEsc {
+			if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') {
+				inEsc = false
+			}
+			continue
+		}
+		if r == '\033' {
+			inEsc = true
+			continue
+		}
+		vis++
+	}
+	if vis >= width {
+		return s
+	}
+	return s + strings.Repeat(" ", width-vis)
 }
 
 func renderBar(pct float64, width int) string {

@@ -304,10 +304,11 @@ gork [options] <url>
 
 #### `--tui`
 - **Default**: `false`
-- **Description**: Launches a clean alternate-screen live dashboard showing RPS trend sparkline, live latency percentiles (`P50`, `P95`, `P99`), and status code counters while the benchmark runs.
+- **Description**: Launches the interactive TUI workspace where you can edit the target URL, HTTP method, connections, duration, stages, and thresholds, load/save JSON config profiles (`L`/`S`), run the live 2×2 dashboard, and inspect the scrollable final report. Can be run standalone (`gork --tui`) without passing a URL on the command line.
 - **Example**:
   ```bash
-  gork -c 50 -d 30s --tui https://api.example.com
+  gork --tui
+  gork --tui --config gork.example.json https://api.example.com
   ```
 
 #### `--compare <path>`

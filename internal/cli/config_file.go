@@ -186,3 +186,112 @@ func applyFileConfig(
 	}
 	return nil
 }
+
+// LoadConfigInto loads a JSON config profile into an existing Config (used by interactive TUI).
+func LoadConfigInto(path string, cfg *config.Config) error {
+	fc, err := loadFileConfig(path)
+	if err != nil {
+		return err
+	}
+	var headers stringSlice
+	var inlineBody, bodyFile, stagesRaw string
+	if err := applyFileConfig(fc, cfg, map[string]bool{}, &headers, &inlineBody, &bodyFile, &stagesRaw); err != nil {
+		return err
+	}
+	if len(headers) > 0 {
+		cfg.Headers = headers
+	}
+	if inlineBody != "" {
+		cfg.Body = []byte(inlineBody)
+	} else if bodyFile != "" {
+		b, err := os.ReadFile(bodyFile)
+		if err != nil {
+			return fmt.Errorf("failed to read body file %q: %w", bodyFile, err)
+		}
+		cfg.Body = b
+	}
+	if stagesRaw != "" {
+		stages, err := ParseStages(stagesRaw)
+		if err != nil {
+			return fmt.Errorf("invalid stages in config: %w", err)
+		}
+		cfg.StagesRaw = stagesRaw
+		cfg.Stages = stages
+		var totalDur time.Duration
+		maxConns := 0
+		for _, s := range stages {
+			totalDur += s.Duration
+			if s.StartConns > maxConns {
+				maxConns = s.StartConns
+			}
+			if s.TargetConns > maxConns {
+				maxConns = s.TargetConns
+			}
+		}
+		cfg.Duration = totalDur
+		if maxConns > cfg.Connections {
+			cfg.Connections = maxConns
+		}
+	}
+	if cfg.ThresholdsRaw != "" {
+		rules, err := ParseThresholds(cfg.ThresholdsRaw)
+		if err != nil {
+			return fmt.Errorf("invalid thresholds in config: %w", err)
+		}
+		cfg.Thresholds = rules
+	}
+	cfg.ConfigFile = path
+	return nil
+}
+
+// SaveConfigFile writes the current Config settings to a JSON config profile.
+func SaveConfigFile(path string, cfg *config.Config) error {
+	durStr := cfg.Duration.String()
+	warmupStr := cfg.Warmup.String()
+	rampUpStr := cfg.RampUp.String()
+	rampDownStr := cfg.RampDown.String()
+	stepDurStr := cfg.StepDuration.String()
+	maxLatStr := cfg.MaxLatency.String()
+	timeoutStr := cfg.Timeout.String()
+	bodyStr := string(cfg.Body)
+
+	fc := FileConfig{
+		URL:               &cfg.URL,
+		Threads:           &cfg.Threads,
+		Connections:       &cfg.Connections,
+		CPUs:              &cfg.CPUs,
+		Duration:          &durStr,
+		Warmup:            &warmupStr,
+		RampUp:            &rampUpStr,
+		RampDown:          &rampDownStr,
+		Stages:            &cfg.StagesRaw,
+		StepLoad:          &cfg.StepLoad,
+		StepConns:         &cfg.StepConns,
+		StepDuration:      &stepDurStr,
+		MaxLatency:        &maxLatStr,
+		MaxErrorRate:      &cfg.MaxErrorRate,
+		MaxConns:          &cfg.MaxConns,
+		Rate:              &cfg.Rate,
+		Method:            &cfg.Method,
+		Headers:           cfg.Headers,
+		Body:              &bodyStr,
+		Timeout:           &timeoutStr,
+		Insecure:          &cfg.Insecure,
+		DisableKeepAlives: &cfg.DisableKeepAlives,
+		TUI:               &cfg.TUI,
+		JSONOutput:        &cfg.JSONOutput,
+		OutFile:           &cfg.OutFile,
+		CompareFile:       &cfg.CompareFile,
+		Thresholds:        &cfg.ThresholdsRaw,
+	}
+
+	data, err := json.MarshalIndent(fc, "", "  ")
+	if err != nil {
+		return fmt.Errorf("failed to marshal config: %w", err)
+	}
+	if err := os.WriteFile(path, append(data, '\n'), 0644); err != nil {
+		return fmt.Errorf("failed to write config file %q: %w", path, err)
+	}
+	cfg.ConfigFile = path
+	return nil
+}

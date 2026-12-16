@@ -206,7 +206,8 @@ Examples:
 
 	// Parse custom stages if provided
 	if stagesRaw != "" {
-		stages, err := parseStages(stagesRaw)
+		cfg.StagesRaw = stagesRaw
+		stages, err := ParseStages(stagesRaw)
 		if err != nil {
 			return nil, fmt.Errorf("invalid --stages format: %w", err)
 		}
@@ -264,9 +265,9 @@ Examples:
 	return cfg, Validate(cfg)
 }
 
-// parseStages parses a comma-separated stage specification into []config.StageConfig.
+// ParseStages parses a comma-separated stage specification into []config.StageConfig.
 // Syntax examples: "10s:10->50, 30s:50, 10s:50->0" or "10s:20, 20s:50"
-func parseStages(stagesStr string) ([]config.StageConfig, error) {
+func ParseStages(stagesStr string) ([]config.StageConfig, error) {
 	rawParts := strings.Split(stagesStr, ",")
 	var stages []config.StageConfig
 

@@ -24,9 +24,19 @@ type LatencySummary struct {
 
 // LatencyBucket represents a human-readable latency range bin for histogram display.
 type LatencyBucket struct {
-	Label string  `json:"label"`
-	Count int64   `json:"count"`
-	Pct   float64 `json:"pct"`
+	Label    string  `json:"label"`
+	Count    int64   `json:"count"`
+	Pct      float64 `json:"pct"`
+	CumulPct float64 `json:"cumul_pct"`
+}
+
+// AnalyticsSummary provides derived SRE performance stability and Apdex indicators.
+type AnalyticsSummary struct {
+	TailRatio     float64 `json:"tail_ratio_p99_p50"`
+	JitterCVPct   float64 `json:"jitter_cv_pct"`
+	ApdexScore    float64 `json:"apdex_score"`
+	ApdexRating   string  `json:"apdex_rating"`
+	ApdexTargetMs int64   `json:"apdex_target_ms"`
 }
 
 // PhaseSummary holds min/avg/max timing for an individual network phase.
@@ -160,6 +170,7 @@ type Summary struct {
 	Diagnosis  *DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *ThresholdSummary  `json:"thresholds,omitempty"`
 	Comparison *ComparisonSummary `json:"comparison,omitempty"`
+	Analytics  *AnalyticsSummary  `json:"analytics,omitempty"`
 	Histogram  []LatencyBucket    `json:"histogram,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
@@ -281,6 +292,7 @@ func (c *Collector) CalculateSummary(duration time.Duration) *Summary {
 	s.Availability.Count5xx = c.Count5xx
 
 	s.Diagnosis = diagnose(s)
+	s.Analytics = c.computeAnalytics(s, latCount)
 
 	return s
 }
@@ -512,15 +524,77 @@ func (c *Collector) buildHistogram(totalCount int64) []LatencyBucket {
 	}
 
 	var out []LatencyBucket
+	var cumul int64
 	for i, cnt := range counts {
 		if cnt == 0 {
 			continue
 		}
+		cumul += cnt
 		out = append(out, LatencyBucket{
-			Label: defs[i].label,
-			Count: cnt,
-			Pct:   (float64(cnt) / float64(totalCount)) * 100.0,
+			Label:    defs[i].label,
+			Count:    cnt,
+			Pct:      (float64(cnt) / float64(totalCount)) * 100.0,
+			CumulPct: (float64(cumul) / float64(totalCount)) * 100.0,
 		})
 	}
 	return out
+}
+
+func (c *Collector) computeAnalytics(s *Summary, latCount int64) *AnalyticsSummary {
+	if s.TotalRequests == 0 || latCount == 0 {
+		return nil
+	}
+
+	const apdexTarget = 100 * time.Millisecond
+	const apdexTolerable = 4 * apdexTarget
+
+	var tailRatio, jitterCV float64
+	if s.Latency.P50 > 0 {
+		tailRatio = float64(s.Latency.P99) / float64(s.Latency.P50)
+	}
+	if s.Latency.Avg > 0 {
+		jitterCV = (float64(s.Latency.StdDev) / float64(s.Latency.Avg)) * 100.0
+	}
+
+	var satisfied, tolerating float64
+	for i := 0; i < numBuckets; i++ {
+		cnt := c.Buckets[i]
+		if cnt == 0 {
+			continue
+		}
+		lat := bucketToLatency(i)
+		if lat <= apdexTarget {
+			satisfied += float64(cnt)
+		} else if lat <= apdexTolerable {
+			tolerating += float64(cnt)
+		}
+	}
+
+	score := ((satisfied + 0.5*tolerating) / float64(latCount)) * (s.Availability.SuccessRate / 100.0)
+	if score > 1.0 {
+		score = 1.0
+	}
+	if score < 0 {
+		score = 0
+	}
+
+	rating := "Unacceptable"
+	switch {
+	case score >= 0.94:
+		rating = "Excellent"
+	case score >= 0.85:
+		rating = "Good"
+	case score >= 0.70:
+		rating = "Fair"
+	case score >= 0.50:
+		rating = "Poor"
+	}
+
+	return &AnalyticsSummary{
+		TailRatio:     tailRatio,
+		JitterCVPct:   jitterCV,
+		ApdexScore:    score,
+		ApdexRating:   rating,
+		ApdexTargetMs: apdexTarget.Milliseconds(),
+	}
 }

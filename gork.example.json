@@ -1,5 +1,5 @@
 {
-  "url": "",
+  "url": "http://127.0.0.1:5500/",
   "threads": 2,
   "connections": 10,
   "cpus": 0,
@@ -12,13 +12,13 @@
   "step_conns": 10,
   "step_duration": "5s",
   "max_latency": "500ms",
-  "max_error_rate": 1.0,
+  "max_error_rate": 1,
   "max_conns": 1000,
   "rate": 0,
   "method": "GET",
-  "headers": [],
+  "headers": null,
   "body": "",
-  "body_file": "",
+  "body_file": null,
   "timeout": "5s",
   "insecure": false,
   "no_keepalive": false,
@@ -26,5 +26,5 @@
   "json": false,
   "out": "",
   "compare": "",
-  "thresholds": "p95<500ms, error-rate<1.0"
+  "thresholds": "p95\u003c500ms, error-rate\u003c1.0"
 }

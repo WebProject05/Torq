@@ -211,3 +211,43 @@ func TestParseArgsConfigProfile(t *testing.T) {
 		t.Errorf("expected 1 parsed threshold from config, got %d", len(cfg.Thresholds))
 	}
 }
+
+func TestParseArgsTUIWithoutURL(t *testing.T) {
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+
+	cfg, err := ParseArgs([]string{"--tui"}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("expected --tui without URL to succeed, got %v", err)
+	}
+	if !cfg.TUI {
+		t.Errorf("expected cfg.TUI true")
+	}
+	if err := ValidateForRun(cfg); err == nil {
+		t.Errorf("expected ValidateForRun to fail when URL is empty")
+	}
+}
+
+func TestSaveAndLoadConfigFile(t *testing.T) {
+	tempDir := t.TempDir()
+	path := filepath.Join(tempDir, "saved.json")
+
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+	cfg, err := ParseArgs([]string{"-c", "25", "-t", "3", "-d", "12s", "https://example.com/api"}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if err := SaveConfigFile(path, cfg); err != nil {
+		t.Fatalf("SaveConfigFile failed: %v", err)
+	}
+
+	loaded, _ := ParseArgs([]string{"--tui"}, stdout, stderr)
+	if err := LoadConfigInto(path, loaded); err != nil {
+		t.Fatalf("LoadConfigInto failed: %v", err)
+	}
+	if loaded.URL != "https://example.com/api" || loaded.Connections != 25 || loaded.Threads != 3 {
+		t.Errorf("unexpected loaded config: %+v", loaded)
+	}
+}

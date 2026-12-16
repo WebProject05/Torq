@@ -32,9 +32,10 @@ type Config struct {
 	Warmup   time.Duration // Warmup duration before metrics collection
 
 	// Ramping & Stepped Load Profiles
-	RampUp   time.Duration // Ramp-up duration from 1 to Connections
-	RampDown time.Duration // Ramp-down duration from Connections to 1
-	Stages   []StageConfig // Custom multi-stage execution profile
+	RampUp    time.Duration // Ramp-up duration from 1 to Connections
+	RampDown  time.Duration // Ramp-down duration from Connections to 1
+	StagesRaw string        // Raw --stages expression string
+	Stages    []StageConfig // Custom multi-stage execution profile
 
 	// Breakpoint / Step-Load Saturation Testing
 	StepLoad     bool          // Enable automated step-load saturation testing

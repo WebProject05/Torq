@@ -26,6 +26,30 @@ func Run(cfg *config.Config) *metrics.Summary {
 
 // RunWithContext executes the benchmark with support for external cancellation (e.g. Ctrl+C).
 func RunWithContext(parentCtx context.Context, cfg *config.Config) *metrics.Summary {
+	progress := &Progress{TrackLatency: cfg.TUI}
+	var stopTicker func()
+	if !cfg.JSONOutput {
+		totalDur := cfg.Duration
+		if cfg.StepLoad {
+			totalDur = 0
+		}
+		if cfg.TUI {
+			stopTicker = startTUITicker(parentCtx, cfg, progress, totalDur, os.Stderr)
+		} else {
+			stopTicker = startProgressTicker(parentCtx, progress, totalDur, os.Stderr)
+		}
+		defer stopTicker()
+	}
+
+	summary := RunWithProgress(parentCtx, cfg, progress)
+	if stopTicker != nil {
+		stopTicker()
+	}
+	return summary
+}
+
+// RunWithProgress executes the benchmark while updating the supplied Progress tracker without printing a ticker.
+func RunWithProgress(parentCtx context.Context, cfg *config.Config, progress *Progress) *metrics.Summary {
 	// Configure OS thread parallelism
 	if cfg.CPUs > 0 {
 		runtime.GOMAXPROCS(cfg.CPUs)
@@ -47,7 +71,7 @@ func RunWithContext(parentCtx context.Context, cfg *config.Config) *metrics.Summ
 
 	// Warmup Phase
 	if cfg.Warmup > 0 {
-		if !cfg.JSONOutput {
+		if !cfg.JSONOutput && !cfg.TUI {
 			fmt.Fprintf(os.Stderr, "\r\033[KWarming up for %s...", cfg.Warmup)
 		}
 		warmupCtx, cancelWarmup := context.WithTimeout(parentCtx, cfg.Warmup)
@@ -58,24 +82,9 @@ func RunWithContext(parentCtx context.Context, cfg *config.Config) *metrics.Summ
 			TargetConns: cfg.Connections,
 		}, client, reqBuilder, workerRateInterval, nil)
 		cancelWarmup()
-		if !cfg.JSONOutput {
+		if !cfg.JSONOutput && !cfg.TUI {
 			fmt.Fprint(os.Stderr, "\r\033[K")
 		}
-	}
-
-	progress := &Progress{TrackLatency: cfg.TUI}
-	var stopTicker func()
-	if !cfg.JSONOutput {
-		totalDur := cfg.Duration
-		if cfg.StepLoad {
-			totalDur = 0
-		}
-		if cfg.TUI {
-			stopTicker = startTUITicker(parentCtx, cfg, progress, totalDur, os.Stderr)
-		} else {
-			stopTicker = startProgressTicker(parentCtx, progress, totalDur, os.Stderr)
-		}
-		defer stopTicker()
 	}
 
 	var summary *metrics.Summary
@@ -103,10 +112,6 @@ func RunWithContext(parentCtx context.Context, cfg *config.Config) *metrics.Summ
 		totalDuration := time.Since(start)
 
 		summary = collector.CalculateSummary(totalDuration)
-	}
-
-	if stopTicker != nil {
-		stopTicker()
 	}
 
 	summary.Thresholds = metrics.EvaluateThresholds(summary, cfg.Thresholds)

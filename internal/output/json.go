@@ -56,6 +56,8 @@ type JSONReport struct {
 	Diagnosis  *metrics.DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *metrics.ThresholdSummary  `json:"thresholds,omitempty"`
 	Comparison *metrics.ComparisonSummary `json:"comparison,omitempty"`
+	Analytics  *metrics.AnalyticsSummary  `json:"analytics,omitempty"`
+	Histogram  []metrics.LatencyBucket    `json:"histogram,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
 	Errors      map[string]int64 `json:"errors,omitempty"`
@@ -121,6 +123,8 @@ func PrintJSON(s *metrics.Summary) (string, error) {
 		Diagnosis:    s.Diagnosis,
 		Thresholds:   s.Thresholds,
 		Comparison:   s.Comparison,
+		Analytics:    s.Analytics,
+		Histogram:    s.Histogram,
 		StatusCodes:  s.StatusCodes,
 		Errors:       s.Errors,
 	}

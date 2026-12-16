@@ -145,6 +145,7 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 			ContentDuration: contentDur,
 		})
 		if progress != nil {
+			progress.BytesRead.Add(bytesRead)
 			progress.recordResult(resp.StatusCode, latency, false)
 		}
 	}

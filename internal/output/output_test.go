@@ -258,3 +258,53 @@ func TestCompareBaseline(t *testing.T) {
 		t.Errorf("expected P99 regression, got %+v", comp.Metrics[4])
 	}
 }
+
+func TestPrintMarkdownAndHTML(t *testing.T) {
+	cfg := &config.Config{
+		URL:         "https://api.example.com/v1",
+		Method:      "GET",
+		Threads:     2,
+		Connections: 20,
+		Duration:    10 * time.Second,
+	}
+	s := &metrics.Summary{
+		TotalRequests:  200,
+		Successful:     198,
+		Failed:         2,
+		RequestsPerSec: 20.0,
+		Latency: metrics.LatencySummary{
+			Min: 5 * time.Millisecond,
+			Avg: 15 * time.Millisecond,
+			P50: 12 * time.Millisecond,
+			P95: 40 * time.Millisecond,
+			P99: 60 * time.Millisecond,
+			Max: 80 * time.Millisecond,
+		},
+		Availability: metrics.AvailabilitySummary{SuccessRate: 99.0, ErrorRate: 1.0},
+		Analytics: &metrics.AnalyticsSummary{
+			TailRatio:     5.0,
+			JitterCVPct:   25.0,
+			ApdexScore:    0.95,
+			ApdexRating:   "Excellent",
+			ApdexTargetMs: 100,
+		},
+		Histogram: []metrics.LatencyBucket{
+			{Label: "10-25ms", Count: 180, Pct: 90.0, CumulPct: 90.0},
+			{Label: "25-50ms", Count: 20, Pct: 10.0, CumulPct: 100.0},
+		},
+	}
+
+	md := PrintMarkdown(cfg, s)
+	for _, want := range []string{"## Gork Benchmark Report", "### Latency Percentiles", "### Latency Distribution", "Apdex"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("expected %q in Markdown output", want)
+		}
+	}
+
+	htmlDoc := PrintHTML(cfg, s)
+	for _, want := range []string{"<!DOCTYPE html>", "Gork Benchmark Report", "Latency Percentiles", "Latency Distribution"} {
+		if !strings.Contains(htmlDoc, want) {
+			t.Errorf("expected %q in HTML output", want)
+		}
+	}
+}

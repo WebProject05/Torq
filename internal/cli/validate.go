@@ -17,20 +17,32 @@ const (
 	MaxThreads = 10000
 )
 
+// ValidateForRun enforces full validation including a non-empty target URL before starting a benchmark.
+func ValidateForRun(cfg *config.Config) error {
+	if cfg.URL == "" {
+		return fmt.Errorf("target URL is required (e.g., http://localhost:3000)")
+	}
+	copied := *cfg
+	copied.TUI = false
+	return Validate(&copied)
+}
+
 // Validate checks the configuration for fatal errors.
 func Validate(cfg *config.Config) error {
 	if cfg.URL == "" {
-		return fmt.Errorf("target URL is required as a positional argument (e.g., http://localhost:8080/api)")
-	}
+		if !cfg.TUI {
+			return fmt.Errorf("target URL is required as a positional argument (e.g., http://localhost:8080/api)")
+		}
+	} else {
+		u, err := url.ParseRequestURI(cfg.URL)
+		if err != nil || u.Host == "" {
+			return fmt.Errorf("invalid URL %q: must include scheme and host (e.g. http://example.com)", cfg.URL)
+		}
 
-	u, err := url.ParseRequestURI(cfg.URL)
-	if err != nil || u.Host == "" {
-		return fmt.Errorf("invalid URL %q: must include scheme and host (e.g. http://example.com)", cfg.URL)
-	}
-
-	scheme := strings.ToLower(u.Scheme)
-	if scheme != "http" && scheme != "https" {
-		return fmt.Errorf("unsupported URL scheme %q: only http and https are supported", u.Scheme)
+		scheme := strings.ToLower(u.Scheme)
+		if scheme != "http" && scheme != "https" {
+			return fmt.Errorf("unsupported URL scheme %q: only http and https are supported", u.Scheme)
+		}
 	}
 
 	// Thread validation

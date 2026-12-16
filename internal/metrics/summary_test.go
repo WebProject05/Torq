@@ -261,4 +261,10 @@ func TestHistogramBins(t *testing.T) {
 	if total != 4 {
 		t.Errorf("expected histogram count sum 4, got %d", total)
 	}
+	if s.Histogram[len(s.Histogram)-1].CumulPct != 100.0 {
+		t.Errorf("expected final cumulative pct 100.0, got %.1f", s.Histogram[len(s.Histogram)-1].CumulPct)
+	}
+	if s.Analytics == nil || s.Analytics.ApdexScore <= 0 || s.Analytics.TailRatio <= 0 {
+		t.Errorf("expected populated AnalyticsSummary, got %+v", s.Analytics)
+	}
 }

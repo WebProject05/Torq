@@ -1,0 +1,17 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gork Benchmark Report</title><style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:32px;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto}
+h1{font-size:22px;margin:0 0 6px;color:#58a6ff}
+.sub{color:#8b949e;font-size:14px;margin-bottom:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-bottom:24px}
+.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:16px}
+.k{color:#8b949e;font-size:12px;text-transform:uppercase;letter-spacing:.05em}
+.v{font-size:22px;font-weight:700;margin-top:4px}
+.ok{color:#3fb950}.warn{color:#d29922}.bad{color:#f85149}
+table{width:100%;border-collapse:collapse;margin-bottom:24px;background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden}
+th,td{padding:10px 14px;border-bottom:1px solid #21262d;text-align:left;font-size:14px}
+th{color:#8b949e;font-weight:600;background:#0d1117}
+.bar-bg{background:#21262d;height:10px;border-radius:5px;width:160px;display:inline-block;vertical-align:middle}
+.bar{background:#58a6ff;height:10px;border-radius:5px}
+h2{font-size:16px;margin:20px 0 10px;color:#e6edf3}
+</style></head><body><div class="wrap"><h1>Gork Benchmark Report</h1><div class="sub">GET http://127.0.0.1:5500/ · 4 threads · 10 connections · 10s</div><div class="grid"><div class="card"><div class="k">Requests / sec</div><div class="v">550.15</div></div><div class="card"><div class="k">P95 Latency</div><div class="v">146.78ms</div></div><div class="card"><div class="k">Availability</div><div class="v bad">91.27%</div></div><div class="card"><div class="k">Apdex (T=100ms)</div><div class="v">0.75 <span style="font-size:13px;color:#8b949e">(Fair)</span></div></div></div><h2>Latency Percentiles</h2><table><tr><th>Min</th><th>Avg</th><th>P50</th><th>P90</th><th>P95</th><th>P99</th><th>P99.9</th><th>Max</th></tr><tr><td>8.58ms</td><td>80.43ms</td><td>73.56ms</td><td>138.57ms</td><td>146.78ms</td><td>164.69ms</td><td>188.36ms</td><td>203.72ms</td></tr></table><h2>Latency Distribution</h2><table><tr><th>Bucket</th><th>Distribution</th><th>Share</th><th>Cumul</th><th>Count</th></tr><tr><td>5-10ms</td><td><div class="bar-bg"><div class="bar" style="width:0.0%"></div></div></td><td>0.0%</td><td>0.0%</td><td>3</td></tr><tr><td>10-25ms</td><td><div class="bar-bg"><div class="bar" style="width:5.0%"></div></div></td><td>5.0%</td><td>5.0%</td><td>1107</td></tr><tr><td>25-50ms</td><td><div class="bar-bg"><div class="bar" style="width:29.7%"></div></div></td><td>29.7%</td><td>34.7%</td><td>6534</td></tr><tr><td>50-100ms</td><td><div class="bar-bg"><div class="bar" style="width:29.8%"></div></div></td><td>29.8%</td><td>64.5%</td><td>6554</td></tr><tr><td>100-250ms</td><td><div class="bar-bg"><div class="bar" style="width:35.5%"></div></div></td><td>35.5%</td><td>100.0%</td><td>7811</td></tr></table><h2>Bottleneck Diagnosis</h2><div class="card"><strong>High Error Rate</strong><div class="sub" style="margin:6px 0 0">Elevated 4xx/5xx or transport errors are degrading reliability; inspect server logs and error breakdown.</div></div></div></body></html>

@@ -23,6 +23,7 @@ type Progress struct {
 	Requests     atomic.Int64
 	Errors       atomic.Int64
 	ActiveConns  atomic.Int64
+	BytesRead    atomic.Int64
 	TrackLatency bool
 
 	Status2xx    atomic.Int64
@@ -174,7 +175,7 @@ func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress,
 				}
 			}
 
-			frame := renderTUIFrame(cfg, progress, elapsed, totalDuration, curRPS, rpsHistory)
+			frame := RenderTUIFrame(cfg, progress, elapsed, totalDuration, curRPS, rpsHistory)
 			fmt.Fprintf(out, "\033[H%s\033[J", frame)
 		}
 
@@ -202,7 +203,8 @@ func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress,
 	}
 }
 
-func renderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time.Duration, curRPS float64, rpsHistory []float64) string {
+// RenderTUIFrame formats the live boxed 2-column benchmark dashboard.
+func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time.Duration, curRPS float64, rpsHistory []float64) string {
 	const (
 		leftWidth  = 40
 		rightWidth = 42
@@ -227,9 +229,15 @@ func renderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	if method == "" {
 		method = "GET"
 	}
+	modeBadge := "STANDARD"
+	if cfg.StepLoad {
+		modeBadge = "STEP-LOAD"
+	} else if len(cfg.Stages) > 0 {
+		modeBadge = "STAGED"
+	}
 
 	// Header box
-	targetLine := fmt.Sprintf("\033[1;36mGORK LIVE\033[0m  \033[1m%s\033[0m %s", method, truncateVisible(cfg.URL, totalWidth-20))
+	targetLine := fmt.Sprintf("\033[1;36mGORK LIVE\033[0m [\033[33m%s\033[0m]  \033[1m%s\033[0m %s", modeBadge, method, truncateVisible(cfg.URL, totalWidth-32))
 	var progressLine string
 	if totalDuration > 0 {
 		pct := (elapsed.Seconds() / totalDuration.Seconds()) * 100.0
@@ -245,11 +253,15 @@ func renderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	headerBox := drawBox("", []string{targetLine, progressLine}, totalWidth)
 
 	// Row 1 Left: Throughput & Load
+	bytesPerSec := 0.0
+	if elapsed.Seconds() > 0 {
+		bytesPerSec = float64(p.BytesRead.Load()) / elapsed.Seconds()
+	}
 	throughputBox := drawBox("Throughput & Load", []string{
 		fmt.Sprintf("Active Conns:   \033[1m%d\033[0m", conns),
 		fmt.Sprintf("Total Requests: \033[1m%s\033[0m", formatIntWithCommas(reqs)),
-		fmt.Sprintf("Current RPS:    \033[1;32m%s\033[0m", formatFloatWithCommas(curRPS)),
-		fmt.Sprintf("Average RPS:    \033[1;36m%s\033[0m", formatFloatWithCommas(avgRPS)),
+		fmt.Sprintf("Current RPS:    \033[1;32m%s\033[0m  (Avg: %s)", formatFloatWithCommas(curRPS), formatFloatWithCommas(avgRPS)),
+		fmt.Sprintf("Bandwidth:      \033[1;36m%s/s\033[0m", formatLiveBytes(int64(bytesPerSec))),
 	}, leftWidth)
 
 	// Row 1 Right: RPS Trend Sparkline
@@ -308,8 +320,25 @@ func renderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	for _, line := range joinColumns(latencyBox, statusBox, "  ") {
 		b.WriteString(line + "\033[K\n")
 	}
-	b.WriteString(" \033[2m[Ctrl+C] Stop early & show full report   •   Refresh: 250ms\033[0m\033[K\n")
+	if len(cfg.Thresholds) > 0 {
+		b.WriteString(fmt.Sprintf(" \033[1;36mSLA Watch:\033[0m %d rule(s) active (%s)\033[K\n",
+			len(cfg.Thresholds), truncateVisible(cfg.ThresholdsRaw, totalWidth-28)))
+	}
+	b.WriteString(" \033[2m[Q / Esc / Ctrl+C] Stop early & show full report   •   Refresh: 250ms\033[0m\033[K\n")
 	return b.String()
+}
+
+func formatLiveBytes(b int64) string {
+	const unit = 1024
+	if b < unit {
+		return fmt.Sprintf("%d B", b)
+	}
+	div, exp := int64(unit), 0
+	for n := b / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(b)/float64(div), "KMGTPE"[exp])
 }
 
 func drawBox(title string, lines []string, width int) []string {

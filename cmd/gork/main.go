@@ -11,7 +11,9 @@ import (
 
 	"gork/internal/benchmark"
 	"gork/internal/cli"
+	"gork/internal/metrics"
 	"gork/internal/output"
+	"gork/internal/tui"
 )
 
 func main() {
@@ -28,7 +30,15 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	summary := benchmark.RunWithContext(ctx, cfg)
+	var summary *metrics.Summary
+	if cfg.TUI && !cfg.JSONOutput {
+		summary = tui.Run(ctx, cfg)
+		if summary == nil {
+			os.Exit(0)
+		}
+	} else {
+		summary = benchmark.RunWithContext(ctx, cfg)
+	}
 
 	if cfg.CompareFile != "" {
 		comp, err := output.CompareBaseline(cfg.CompareFile, summary)

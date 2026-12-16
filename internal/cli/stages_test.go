@@ -47,9 +47,9 @@ func TestParseStages(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
-			stages, err := parseStages(tt.input)
+			stages, err := ParseStages(tt.input)
 			if (err != nil) != tt.wantErr {
-				t.Fatalf("parseStages(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
+				t.Fatalf("ParseStages(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
 			}
 			if !tt.wantErr && len(stages) != tt.expectedLen {
 				t.Errorf("expected %d stages, got %d", tt.expectedLen, len(stages))

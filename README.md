@@ -117,11 +117,17 @@ gork -c 50 -d 20s --json -o baseline.json https://api.example.com
 gork -c 50 -d 20s --compare baseline.json https://api.example.com
 ```
 
-### 9. Live TUI Dashboard
-Run with a clean live terminal dashboard:
+### 9. Interactive TUI Mode
+Launch the interactive TUI workspace (configure URL, connections, stages, thresholds, or load/save config files right in the terminal):
 
 ```bash
-gork -c 50 -d 30s --tui https://api.example.com
+gork --tui
+```
+
+Or pre-load a URL / config file into the TUI:
+
+```bash
+gork --tui --config gork.example.json https://api.example.com
 ```
 
 ### 10. Reusable JSON Config Profile (`--config`)
