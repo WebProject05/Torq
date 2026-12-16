@@ -11,7 +11,10 @@
 ## Key Features
 
 - **Fast & Connection-Friendly**: Reuses Keep-Alive connections (HTTP/1.1 and HTTP/2) so you don't run out of sockets.
-- **Live Progress Ticker**: Shows real-time connections, requests, RPS, and errors every 500ms while the test runs (automatically hidden when `--json` is used).
+- **Live Progress & TUI (`--tui`)**: Shows a 500ms live status line by default, or pass `--tui` for a clean live dashboard with RPS trend, percentiles, and status counts.
+- **Visual Latency Histogram & Phase Bars**: Terminal output includes latency distribution bars and HTTP phase shares (DNS, TCP, TLS, TTFB, Content).
+- **Baseline Comparison (`--compare`)**: Compare any run against a saved `--json` report to spot speedups or regressions.
+- **JSON Config Profiles (`--config`)**: Save all benchmark settings in a JSON file and pass the target URL (or overrides) on the command line.
 - **Automated Bottleneck Diagnosis**: Tells you why requests are slow — Backend (TTFB), Network/TLS Handshake, DNS, Large Payloads, or High Error Rate.
 - **CI/CD SLA Gating (`--thresholds`)**: Set pass/fail rules (like `p95<150ms, error-rate<1.0, rps>1000`). Exits with code `1` if any rule fails.
 - **Traffic Ramping & Stages**: Ramp load up/down smoothly (`--ramp-up`, `--ramp-down`) or define custom multi-stage profiles (`--stages`).
@@ -106,11 +109,26 @@ Warm up for 3s, then send 1,000 requests/sec for 1 minute:
 gork -c 50 -d 1m -w 3s -r 1000 https://api.example.com/search
 ```
 
-### 8. Save JSON Report
-Save results as JSON for dashboards or CI artifacts:
+### 8. Save JSON Report & Compare Baselines
+Save a baseline report, then compare a later run against it:
 
 ```bash
-gork -c 50 -d 20s --json -o benchmark_results.json https://api.example.com
+gork -c 50 -d 20s --json -o baseline.json https://api.example.com
+gork -c 50 -d 20s --compare baseline.json https://api.example.com
+```
+
+### 9. Live TUI Dashboard
+Run with a clean live terminal dashboard:
+
+```bash
+gork -c 50 -d 30s --tui https://api.example.com
+```
+
+### 10. Reusable JSON Config Profile (`--config`)
+Save options in `gork.json` (like `connections`, `duration`, `stages`, `thresholds`) and pass the URL on the command line:
+
+```bash
+gork --config gork.json https://api.example.com
 ```
 
 ### 9. Local HTTPS (Self-Signed Certs)
@@ -152,8 +170,11 @@ gork [options] <url>
 | `--insecure` | `-k` | `false` | Skip TLS verification |
 | `--no-keepalive` | | `false` | Disable Keep-Alive connection reuse |
 | `--cpus` | | `0` | Override `GOMAXPROCS` |
-| `--json` | | `false` | Output JSON (also disables live ticker) |
+| `--config` | | `""` | Load options from a JSON config file |
+| `--tui` | | `false` | Show live terminal dashboard while running |
+| `--json` | | `false` | Output JSON (also disables live ticker/TUI) |
 | `--out` | `-o` | `""` | Save output to a file |
+| `--compare` | | `""` | Compare results against a baseline JSON file |
 | `--thresholds` | | `""` | SLA pass/fail rules (exits `1` on failure) |
 | `--version` | `-v` | `false` | Print version and exit |
 | `--help` | `-h` | `false` | Show help message |

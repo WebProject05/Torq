@@ -185,3 +185,23 @@ func TestStartProgressTickerClearsLine(t *testing.T) {
 		t.Errorf("expected cleared line suffix, got %q", out)
 	}
 }
+
+func TestRenderTUIFrame(t *testing.T) {
+	p := &Progress{TrackLatency: true}
+	p.ActiveConns.Store(25)
+	p.recordResult(200, 12*time.Millisecond, false)
+	p.recordResult(200, 25*time.Millisecond, false)
+	p.recordResult(500, 40*time.Millisecond, false)
+
+	cfg := &config.Config{
+		URL:    "http://localhost:3000/api",
+		Method: "GET",
+	}
+
+	frame := renderTUIFrame(cfg, p, 5*time.Second, 10*time.Second, 500.0, []float64{100, 300, 500})
+	for _, want := range []string{"GORK LIVE", "http://localhost:3000/api", "Active Conns:", "Throughput & Load", "RPS Trend", "Latency", "Responses & Errors", "╭─", "╰─"} {
+		if !strings.Contains(frame, want) {
+			t.Errorf("expected %q in TUI frame, got:\n%s", want, frame)
+		}
+	}
+}

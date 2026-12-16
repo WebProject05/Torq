@@ -164,3 +164,50 @@ func TestParseArgsVersionAndHelp(t *testing.T) {
 		t.Errorf("expected usage output in stderr, got %s", stderr.String())
 	}
 }
+
+func TestParseArgsConfigProfile(t *testing.T) {
+	tempDir := t.TempDir()
+	cfgPath := filepath.Join(tempDir, "bench.json")
+	cfgJSON := `{
+		"threads": 4,
+		"connections": 40,
+		"duration": "20s",
+		"method": "POST",
+		"tui": true,
+		"thresholds": "p95<200ms"
+	}`
+	if err := os.WriteFile(cfgPath, []byte(cfgJSON), 0644); err != nil {
+		t.Fatalf("failed to write config file: %v", err)
+	}
+
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+
+	// CLI passes -c 80 (overrides config 40) and positional URL
+	cfg, err := ParseArgs([]string{"--config", cfgPath, "-c", "80", "https://api.example.com/v2"}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if cfg.URL != "https://api.example.com/v2" {
+		t.Errorf("expected URL from CLI, got %s", cfg.URL)
+	}
+	if cfg.Connections != 80 {
+		t.Errorf("expected CLI override connections 80, got %d", cfg.Connections)
+	}
+	if cfg.Threads != 4 {
+		t.Errorf("expected threads 4 from config, got %d", cfg.Threads)
+	}
+	if cfg.Duration != 20*time.Second {
+		t.Errorf("expected duration 20s from config, got %v", cfg.Duration)
+	}
+	if cfg.Method != "POST" {
+		t.Errorf("expected method POST from config, got %s", cfg.Method)
+	}
+	if !cfg.TUI {
+		t.Errorf("expected TUI true from config")
+	}
+	if len(cfg.Thresholds) != 1 {
+		t.Errorf("expected 1 parsed threshold from config, got %d", len(cfg.Thresholds))
+	}
+}

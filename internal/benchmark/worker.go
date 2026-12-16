@@ -72,8 +72,7 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 		if err != nil {
 			collector.Record(metrics.Result{Error: err})
 			if progress != nil {
-				progress.Requests.Add(1)
-				progress.Errors.Add(1)
+				progress.recordResult(0, 0, true)
 			}
 			continue
 		}
@@ -106,8 +105,7 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 				ConnReused: connReused,
 			})
 			if progress != nil {
-				progress.Requests.Add(1)
-				progress.Errors.Add(1)
+				progress.recordResult(0, latency, true)
 			}
 			continue
 		}
@@ -147,10 +145,7 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 			ContentDuration: contentDur,
 		})
 		if progress != nil {
-			progress.Requests.Add(1)
-			if resp.StatusCode >= 400 || resp.StatusCode == 0 {
-				progress.Errors.Add(1)
-			}
+			progress.recordResult(resp.StatusCode, latency, false)
 		}
 	}
 }

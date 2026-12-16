@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -110,6 +111,17 @@ func Validate(cfg *config.Config) error {
 		cfg.Method = "GET"
 	} else {
 		cfg.Method = strings.ToUpper(cfg.Method)
+	}
+
+	// Compare baseline file validation
+	if cfg.CompareFile != "" {
+		info, err := os.Stat(cfg.CompareFile)
+		if err != nil {
+			return fmt.Errorf("invalid --compare file %q: %w", cfg.CompareFile, err)
+		}
+		if info.IsDir() {
+			return fmt.Errorf("invalid --compare path %q: expected a JSON file, got a directory", cfg.CompareFile)
+		}
 	}
 
 	// SLA threshold validation

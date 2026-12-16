@@ -30,6 +30,15 @@ func main() {
 
 	summary := benchmark.RunWithContext(ctx, cfg)
 
+	if cfg.CompareFile != "" {
+		comp, err := output.CompareBaseline(cfg.CompareFile, summary)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error comparing baseline: %v\n", err)
+			os.Exit(1)
+		}
+		summary.Comparison = comp
+	}
+
 	var resultString string
 	if cfg.JSONOutput {
 		resultString, err = output.PrintJSON(summary)

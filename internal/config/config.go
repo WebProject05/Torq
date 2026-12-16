@@ -55,8 +55,11 @@ type Config struct {
 	Rate              int           // Overall rate limit in requests per second (0 = unlimited)
 
 	// Output & CI/CD Gating
+	ConfigFile    string          // Path to JSON config profile
+	TUI           bool            // Enable live interactive TUI dashboard
 	JSONOutput    bool            // Format output as JSON
 	OutFile       string          // Destination file for benchmark results
+	CompareFile   string          // Path to baseline JSON report for regression comparison
 	ThresholdsRaw string          // Raw --thresholds SLA expression string
 	Thresholds    []ThresholdRule // Parsed SLA threshold rules
 }

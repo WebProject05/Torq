@@ -2,6 +2,8 @@ package output
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +93,16 @@ func TestPrintTerminal(t *testing.T) {
 				{Rule: "rps>1000", Metric: "rps", Operator: ">", Expected: "1000.00", Actual: "200.00", Passed: false},
 			},
 		},
+		Histogram: []metrics.LatencyBucket{
+			{Label: "1-5ms", Count: 900, Pct: 90.0},
+			{Label: "5-10ms", Count: 100, Pct: 10.0},
+		},
+		Comparison: &metrics.ComparisonSummary{
+			BaselineFile: "baseline.json",
+			Metrics: []metrics.ComparisonMetric{
+				{Name: "Requests/sec", Baseline: "150.00", Current: "200.00", Delta: "+50.00 (+33.3%)", Improved: true},
+			},
+		},
 	}
 
 	out := PrintTerminal(cfg, summary)
@@ -127,6 +139,12 @@ func TestPrintTerminal(t *testing.T) {
 	}
 	if !strings.Contains(out, "SLA Thresholds:") || !strings.Contains(out, "[PASS]") || !strings.Contains(out, "[FAIL]") {
 		t.Errorf("expected SLA Thresholds section in output")
+	}
+	if !strings.Contains(out, "Latency Distribution:") || !strings.Contains(out, "1-5ms") {
+		t.Errorf("expected Latency Distribution histogram in output")
+	}
+	if !strings.Contains(out, "Baseline Comparison (vs baseline.json):") {
+		t.Errorf("expected Baseline Comparison section in output")
 	}
 }
 
@@ -191,5 +209,52 @@ func TestPrintJSON(t *testing.T) {
 	}
 	if report.Thresholds == nil || !report.Thresholds.Passed {
 		t.Errorf("expected thresholds in JSON report, got %+v", report.Thresholds)
+	}
+}
+
+func TestCompareBaseline(t *testing.T) {
+	base := &metrics.Summary{
+		RequestsPerSec: 1000,
+		Latency: metrics.LatencySummary{
+			Avg: 20 * time.Millisecond,
+			P50: 15 * time.Millisecond,
+			P95: 50 * time.Millisecond,
+			P99: 80 * time.Millisecond,
+		},
+		Availability: metrics.AvailabilitySummary{ErrorRate: 1.0},
+	}
+	baseJSON, err := PrintJSON(base)
+	if err != nil {
+		t.Fatalf("failed to generate baseline JSON: %v", err)
+	}
+
+	path := filepath.Join(t.TempDir(), "baseline.json")
+	if err := os.WriteFile(path, []byte(baseJSON), 0644); err != nil {
+		t.Fatalf("failed to write baseline file: %v", err)
+	}
+
+	current := &metrics.Summary{
+		RequestsPerSec: 1200,
+		Latency: metrics.LatencySummary{
+			Avg: 15 * time.Millisecond,
+			P50: 12 * time.Millisecond,
+			P95: 40 * time.Millisecond,
+			P99: 100 * time.Millisecond,
+		},
+		Availability: metrics.AvailabilitySummary{ErrorRate: 0.5},
+	}
+
+	comp, err := CompareBaseline(path, current)
+	if err != nil {
+		t.Fatalf("CompareBaseline() failed: %v", err)
+	}
+	if len(comp.Metrics) != 6 {
+		t.Fatalf("expected 6 comparison metrics, got %d", len(comp.Metrics))
+	}
+	if !comp.Metrics[0].Improved {
+		t.Errorf("expected RPS improvement, got %+v", comp.Metrics[0])
+	}
+	if comp.Metrics[4].Improved {
+		t.Errorf("expected P99 regression, got %+v", comp.Metrics[4])
 	}
 }

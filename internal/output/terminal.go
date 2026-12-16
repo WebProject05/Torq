@@ -111,30 +111,49 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "", "", "99% (P99):", formatDuration(s.Latency.P99)))
 	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n\n", "", "", "99.9%:", formatDuration(s.Latency.P999)))
 
+	// 4. Latency Distribution Histogram
+	if len(s.Histogram) > 0 {
+		b.WriteString(st.cyan("Latency Distribution:") + "\n")
+		for _, bin := range s.Histogram {
+			bar := renderBar(bin.Pct, 20)
+			b.WriteString(fmt.Sprintf("  %-10s [%s] %5.1f%% (%d)\n", bin.Label, st.cyan(bar), bin.Pct, bin.Count))
+		}
+		b.WriteString("\n")
+	}
+
 	// 5. HTTP Timing Lifecycle Phase Breakdown
 	if s.Phases.TTFB.Avg > 0 || s.Phases.DNS.Avg > 0 || s.Phases.TCP.Avg > 0 {
+		totalPhase := s.Phases.DNS.Avg + s.Phases.TCP.Avg + s.Phases.TLS.Avg + s.Phases.TTFB.Avg + s.Phases.Content.Avg
+		shareStr := func(d time.Duration) string {
+			if totalPhase <= 0 {
+				return ""
+			}
+			pct := (float64(d) / float64(totalPhase)) * 100.0
+			return fmt.Sprintf("%5.1f%%  %s", pct, renderBar(pct, 12))
+		}
+
 		b.WriteString(st.cyan("HTTP Lifecycle Phase Breakdown:") + "\n")
-		b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "Phase", "Avg", "Min", "Max"))
-		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 64))) + "\n")
+		b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Phase", "Avg", "Min", "Max", "Share"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 88))) + "\n")
 		if s.Phases.DNS.Avg > 0 {
-			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "DNS Lookup:",
-				formatDuration(s.Phases.DNS.Avg), formatDuration(s.Phases.DNS.Min), formatDuration(s.Phases.DNS.Max)))
+			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "DNS Lookup:",
+				formatDuration(s.Phases.DNS.Avg), formatDuration(s.Phases.DNS.Min), formatDuration(s.Phases.DNS.Max), shareStr(s.Phases.DNS.Avg)))
 		}
 		if s.Phases.TCP.Avg > 0 {
-			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "TCP Connect:",
-				formatDuration(s.Phases.TCP.Avg), formatDuration(s.Phases.TCP.Min), formatDuration(s.Phases.TCP.Max)))
+			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "TCP Connect:",
+				formatDuration(s.Phases.TCP.Avg), formatDuration(s.Phases.TCP.Min), formatDuration(s.Phases.TCP.Max), shareStr(s.Phases.TCP.Avg)))
 		}
 		if s.Phases.TLS.Avg > 0 {
-			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "TLS Handshake:",
-				formatDuration(s.Phases.TLS.Avg), formatDuration(s.Phases.TLS.Min), formatDuration(s.Phases.TLS.Max)))
+			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "TLS Handshake:",
+				formatDuration(s.Phases.TLS.Avg), formatDuration(s.Phases.TLS.Min), formatDuration(s.Phases.TLS.Max), shareStr(s.Phases.TLS.Avg)))
 		}
 		if s.Phases.TTFB.Avg > 0 {
-			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "Server Processing (TTFB):",
-				formatDuration(s.Phases.TTFB.Avg), formatDuration(s.Phases.TTFB.Min), formatDuration(s.Phases.TTFB.Max)))
+			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Server Processing (TTFB):",
+				formatDuration(s.Phases.TTFB.Avg), formatDuration(s.Phases.TTFB.Min), formatDuration(s.Phases.TTFB.Max), shareStr(s.Phases.TTFB.Avg)))
 		}
 		if s.Phases.Content.Avg > 0 {
-			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %s\n", "Content Download:",
-				formatDuration(s.Phases.Content.Avg), formatDuration(s.Phases.Content.Min), formatDuration(s.Phases.Content.Max)))
+			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Content Download:",
+				formatDuration(s.Phases.Content.Avg), formatDuration(s.Phases.Content.Min), formatDuration(s.Phases.Content.Max), shareStr(s.Phases.Content.Avg)))
 		}
 		b.WriteString("\n")
 	}
@@ -243,7 +262,46 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 		}
 	}
 
+	// 13. Baseline Comparison
+	if s.Comparison != nil {
+		b.WriteString(st.cyan(fmt.Sprintf("Baseline Comparison (vs %s):", s.Comparison.BaselineFile)) + "\n")
+		b.WriteString(fmt.Sprintf("  %-15s %-14s %-14s %s\n", "Metric", "Baseline", "Current", "Delta"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 66))) + "\n")
+		for _, m := range s.Comparison.Metrics {
+			deltaStyled := st.dim(m.Delta)
+			if !m.Neutral {
+				if m.Improved {
+					deltaStyled = st.green(m.Delta)
+				} else {
+					deltaStyled = st.red(m.Delta)
+				}
+			}
+			b.WriteString(fmt.Sprintf("  %-15s %-14s %-14s %s\n", m.Name, m.Baseline, m.Current, deltaStyled))
+		}
+		b.WriteString("\n")
+	}
+
 	return b.String()
+}
+
+func renderBar(pct float64, width int) string {
+	if width <= 0 {
+		return ""
+	}
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	filled := int((pct / 100.0) * float64(width))
+	if filled == 0 && pct > 0 {
+		filled = 1
+	}
+	if filled > width {
+		filled = width
+	}
+	return strings.Repeat("█", filled) + strings.Repeat("░", width-filled)
 }
 
 func formatDuration(d time.Duration) string {

@@ -85,9 +85,12 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (*config.Config, error) 
 	fs.BoolVar(&cfg.DisableKeepAlives, "no-keepalive", false, "Disable HTTP Keep-Alive connection reuse")
 	fs.IntVar(&cfg.CPUs, "cpus", 0, "Set GOMAXPROCS (0 = default/threads)")
 
+	fs.StringVar(&cfg.ConfigFile, "config", "", "Path to JSON config profile (CLI flags and URL override file values)")
+	fs.BoolVar(&cfg.TUI, "tui", false, "Show live interactive TUI dashboard while benchmarking")
 	fs.BoolVar(&cfg.JSONOutput, "json", false, "Output results in machine-readable JSON format")
 	fs.StringVar(&cfg.OutFile, "o", "", "Save output to file")
 	fs.StringVar(&cfg.OutFile, "out", "", "Save output to file")
+	fs.StringVar(&cfg.CompareFile, "compare", "", "Compare results against a baseline JSON report")
 	fs.StringVar(&cfg.ThresholdsRaw, "thresholds", "", "CI/CD SLA threshold rules, e.g. 'p95<150ms, error-rate<1.0, rps>1000'")
 
 	fs.BoolVar(&showVersion, "v", false, "Print version and exit")
@@ -133,8 +136,11 @@ HTTP Request Options:
       --cpus <int>              Set GOMAXPROCS (default: number of CPUs)
 
 Output & CI/CD Options:
+      --config <path>           Load benchmark options from a JSON config file
+      --tui                     Show live terminal dashboard while benchmarking
       --json                    Output results in JSON format
   -o, --out <path>              Save output to file
+      --compare <path>          Compare results against a baseline JSON report
       --thresholds <rules>      SLA pass/fail rules (e.g. 'p95<150ms, error-rate<1.0, rps>1000')
   -v, --version                 Print version and exit
   -h, --help                    Show this help message
@@ -162,11 +168,26 @@ Examples:
 		return nil, flag.ErrHelp
 	}
 
-	cfg.Headers = headers
 	parsedArgs := fs.Args()
 	if len(parsedArgs) > 0 {
 		cfg.URL = parsedArgs[len(parsedArgs)-1]
 	}
+
+	if cfg.ConfigFile != "" {
+		setFlags := make(map[string]bool)
+		fs.Visit(func(f *flag.Flag) {
+			setFlags[f.Name] = true
+		})
+		fc, err := loadFileConfig(cfg.ConfigFile)
+		if err != nil {
+			return nil, err
+		}
+		if err := applyFileConfig(fc, cfg, setFlags, &headers, &inlineBody, &bodyFile, &stagesRaw); err != nil {
+			return nil, err
+		}
+	}
+
+	cfg.Headers = headers
 
 	// Body parameters mutual exclusivity
 	if inlineBody != "" && bodyFile != "" {

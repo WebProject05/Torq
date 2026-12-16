@@ -22,6 +22,13 @@ type LatencySummary struct {
 	P999   time.Duration `json:"p99_9"`
 }
 
+// LatencyBucket represents a human-readable latency range bin for histogram display.
+type LatencyBucket struct {
+	Label string  `json:"label"`
+	Count int64   `json:"count"`
+	Pct   float64 `json:"pct"`
+}
+
 // PhaseSummary holds min/avg/max timing for an individual network phase.
 type PhaseSummary struct {
 	Min time.Duration `json:"min"`
@@ -113,6 +120,23 @@ type ThresholdSummary struct {
 	Results []ThresholdResult `json:"results"`
 }
 
+// ComparisonMetric holds a single baseline vs current metric comparison.
+type ComparisonMetric struct {
+	Name     string  `json:"name"`
+	Baseline string  `json:"baseline"`
+	Current  string  `json:"current"`
+	Delta    string  `json:"delta"`
+	DeltaPct float64 `json:"delta_pct"`
+	Improved bool    `json:"improved"`
+	Neutral  bool    `json:"neutral"`
+}
+
+// ComparisonSummary compares the current benchmark against a saved baseline JSON report.
+type ComparisonSummary struct {
+	BaselineFile string             `json:"baseline_file"`
+	Metrics      []ComparisonMetric `json:"metrics"`
+}
+
 // Summary represents the comprehensive benchmark report.
 type Summary struct {
 	TotalRequests  int64         `json:"total_requests"`
@@ -135,6 +159,8 @@ type Summary struct {
 	Breakpoint *BreakpointSummary `json:"breakpoint,omitempty"`
 	Diagnosis  *DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *ThresholdSummary  `json:"thresholds,omitempty"`
+	Comparison *ComparisonSummary `json:"comparison,omitempty"`
+	Histogram  []LatencyBucket    `json:"histogram,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
 	Errors      map[string]int64 `json:"errors,omitempty"`
@@ -210,6 +236,8 @@ func (c *Collector) CalculateSummary(duration time.Duration) *Summary {
 		s.Latency.P95 = c.percentile(0.95, latCount)
 		s.Latency.P99 = c.percentile(0.99, latCount)
 		s.Latency.P999 = c.percentile(0.999, latCount)
+
+		s.Histogram = c.buildHistogram(latCount)
 	}
 
 	// 2. HTTP Timing Phase Breakdown
@@ -444,4 +472,55 @@ func compareFloat(actual float64, op string, target float64) bool {
 	default:
 		return false
 	}
+}
+
+func (c *Collector) buildHistogram(totalCount int64) []LatencyBucket {
+	if totalCount == 0 {
+		return nil
+	}
+
+	type binDef struct {
+		label string
+		max   time.Duration
+	}
+	defs := []binDef{
+		{"<1ms", time.Millisecond},
+		{"1-5ms", 5 * time.Millisecond},
+		{"5-10ms", 10 * time.Millisecond},
+		{"10-25ms", 25 * time.Millisecond},
+		{"25-50ms", 50 * time.Millisecond},
+		{"50-100ms", 100 * time.Millisecond},
+		{"100-250ms", 250 * time.Millisecond},
+		{"250-500ms", 500 * time.Millisecond},
+		{"500ms-1s", time.Second},
+		{">1s", math.MaxInt64},
+	}
+
+	counts := make([]int64, len(defs))
+	for i := 0; i < numBuckets; i++ {
+		cnt := c.Buckets[i]
+		if cnt == 0 {
+			continue
+		}
+		lat := bucketToLatency(i)
+		for j, d := range defs {
+			if lat < d.max || j == len(defs)-1 {
+				counts[j] += cnt
+				break
+			}
+		}
+	}
+
+	var out []LatencyBucket
+	for i, cnt := range counts {
+		if cnt == 0 {
+			continue
+		}
+		out = append(out, LatencyBucket{
+			Label: defs[i].label,
+			Count: cnt,
+			Pct:   (float64(cnt) / float64(totalCount)) * 100.0,
+		})
+	}
+	return out
 }

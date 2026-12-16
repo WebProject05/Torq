@@ -60,8 +60,11 @@ gork [options] <url>
 | `--timeout` | | `duration` | `5s` | HTTP | Per-request round-trip timeout |
 | `--insecure` | `-k` | `bool` | `false` | HTTP | Skip TLS certificate verification |
 | `--no-keepalive` | | `bool` | `false` | HTTP | Disable HTTP Keep-Alive connection pooling |
+| `--config` | | `string` | `""` | Output | Load benchmark options from a JSON config profile |
+| `--tui` | | `bool` | `false` | Output | Show live terminal dashboard while benchmarking |
 | `--json` | | `bool` | `false` | Output | Output metrics in structured, machine-readable JSON format |
 | `--out` | `-o` | `string` | `""` | Output | Write terminal or JSON output directly to file |
+| `--compare` | | `string` | `""` | Output | Compare results against a saved baseline JSON report |
 | `--thresholds` | | `string` | `""` | Output | CI/CD SLA pass/fail rules (e.g., `'p95<150ms, error-rate<1.0, rps>1000'`) |
 | `--version` | `-v` | `bool` | `false` | Info | Display binary version and exit |
 | `--help` | `-h` | `bool` | `false` | Info | Print CLI usage guide and exit |
@@ -290,6 +293,30 @@ gork [options] <url>
 ---
 
 ### 5. Reporting & Output Formatting
+
+#### `--config <path>`
+- **Default**: `""`
+- **Description**: Loads benchmark options from a JSON file. Any CLI flag or positional `<url>` passed on the command line overrides the file value.
+- **Example**:
+  ```bash
+  gork --config bench.json https://api.example.com
+  ```
+
+#### `--tui`
+- **Default**: `false`
+- **Description**: Launches a clean alternate-screen live dashboard showing RPS trend sparkline, live latency percentiles (`P50`, `P95`, `P99`), and status code counters while the benchmark runs.
+- **Example**:
+  ```bash
+  gork -c 50 -d 30s --tui https://api.example.com
+  ```
+
+#### `--compare <path>`
+- **Default**: `""`
+- **Description**: Compares the current run against a previously saved `--json` report and prints deltas for RPS, Avg/P50/P95/P99 latency, and error rate.
+- **Example**:
+  ```bash
+  gork -c 50 -d 20s --compare baseline.json https://api.example.com
+  ```
 
 #### `--json`
 - **Default**: `false`

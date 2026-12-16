@@ -19,13 +19,6 @@ import (
 	"gork/internal/metrics"
 )
 
-// Progress tracks lock-free real-time benchmark execution counters.
-type Progress struct {
-	Requests    atomic.Int64
-	Errors      atomic.Int64
-	ActiveConns atomic.Int64
-}
-
 // Run executes the benchmark with default background context and returns collected metrics.
 func Run(cfg *config.Config) *metrics.Summary {
 	return RunWithContext(context.Background(), cfg)
@@ -70,14 +63,18 @@ func RunWithContext(parentCtx context.Context, cfg *config.Config) *metrics.Summ
 		}
 	}
 
-	progress := &Progress{}
+	progress := &Progress{TrackLatency: cfg.TUI}
 	var stopTicker func()
 	if !cfg.JSONOutput {
 		totalDur := cfg.Duration
 		if cfg.StepLoad {
 			totalDur = 0
 		}
-		stopTicker = startProgressTicker(parentCtx, progress, totalDur, os.Stderr)
+		if cfg.TUI {
+			stopTicker = startTUITicker(parentCtx, cfg, progress, totalDur, os.Stderr)
+		} else {
+			stopTicker = startProgressTicker(parentCtx, progress, totalDur, os.Stderr)
+		}
 		defer stopTicker()
 	}
 
@@ -449,5 +446,3 @@ func formatFloatWithCommas(v float64) string {
 	}
 	return formatIntWithCommas(intPart) + formatted[dotIdx:]
 }
-
-

@@ -242,3 +242,23 @@ func TestEvaluateThresholds(t *testing.T) {
 		t.Errorf("unexpected per-rule pass/fail states: %+v", failRes.Results)
 	}
 }
+
+func TestHistogramBins(t *testing.T) {
+	c := NewCollector()
+	c.Record(Result{StatusCode: 200, Latency: 500 * time.Microsecond})
+	c.Record(Result{StatusCode: 200, Latency: 3 * time.Millisecond})
+	c.Record(Result{StatusCode: 200, Latency: 15 * time.Millisecond})
+	c.Record(Result{StatusCode: 200, Latency: 200 * time.Millisecond})
+
+	s := c.CalculateSummary(1 * time.Second)
+	if len(s.Histogram) != 4 {
+		t.Fatalf("expected 4 non-empty histogram bins, got %d: %+v", len(s.Histogram), s.Histogram)
+	}
+	var total int64
+	for _, b := range s.Histogram {
+		total += b.Count
+	}
+	if total != 4 {
+		t.Errorf("expected histogram count sum 4, got %d", total)
+	}
+}

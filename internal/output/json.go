@@ -2,6 +2,9 @@ package output
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
+	"os"
 	"time"
 
 	"gork/internal/metrics"
@@ -52,6 +55,7 @@ type JSONReport struct {
 	Breakpoint *metrics.BreakpointSummary `json:"breakpoint,omitempty"`
 	Diagnosis  *metrics.DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *metrics.ThresholdSummary  `json:"thresholds,omitempty"`
+	Comparison *metrics.ComparisonSummary `json:"comparison,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
 	Errors      map[string]int64 `json:"errors,omitempty"`
@@ -116,6 +120,7 @@ func PrintJSON(s *metrics.Summary) (string, error) {
 		Breakpoint:   s.Breakpoint,
 		Diagnosis:    s.Diagnosis,
 		Thresholds:   s.Thresholds,
+		Comparison:   s.Comparison,
 		StatusCodes:  s.StatusCodes,
 		Errors:       s.Errors,
 	}
@@ -136,4 +141,83 @@ func PrintJSON(s *metrics.Summary) (string, error) {
 		return "", err
 	}
 	return string(b), nil
+}
+
+// CompareBaseline loads a baseline JSON report and compares it against the current summary.
+func CompareBaseline(baselinePath string, current *metrics.Summary) (*metrics.ComparisonSummary, error) {
+	data, err := os.ReadFile(baselinePath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read baseline %q: %w", baselinePath, err)
+	}
+
+	var base JSONReport
+	if err := json.Unmarshal(data, &base); err != nil {
+		return nil, fmt.Errorf("failed to parse baseline JSON %q: %w", baselinePath, err)
+	}
+
+	curMs := func(d time.Duration) float64 {
+		return float64(d.Nanoseconds()) / 1e6
+	}
+
+	makeMetric := func(name string, baseVal, curVal float64, unit string, higherIsBetter bool) metrics.ComparisonMetric {
+		diff := curVal - baseVal
+		pct := 0.0
+		if baseVal != 0 {
+			pct = (diff / baseVal) * 100.0
+		}
+		neutral := math.Abs(pct) < 0.5 && math.Abs(diff) < 0.01
+		improved := false
+		if !neutral {
+			if higherIsBetter {
+				improved = diff > 0
+			} else {
+				improved = diff < 0
+			}
+		}
+
+		sign := "+"
+		if diff < 0 {
+			sign = ""
+		}
+
+		var baseStr, curStr, deltaStr string
+		switch unit {
+		case "ms":
+			baseStr = fmt.Sprintf("%.2fms", baseVal)
+			curStr = fmt.Sprintf("%.2fms", curVal)
+			deltaStr = fmt.Sprintf("%s%.2fms (%s%.1f%%)", sign, diff, sign, pct)
+		case "%":
+			baseStr = fmt.Sprintf("%.2f%%", baseVal)
+			curStr = fmt.Sprintf("%.2f%%", curVal)
+			deltaStr = fmt.Sprintf("%s%.2f%%", sign, diff)
+		default:
+			baseStr = fmt.Sprintf("%.2f", baseVal)
+			curStr = fmt.Sprintf("%.2f", curVal)
+			deltaStr = fmt.Sprintf("%s%.2f (%s%.1f%%)", sign, diff, sign, pct)
+		}
+
+		return metrics.ComparisonMetric{
+			Name:     name,
+			Baseline: baseStr,
+			Current:  curStr,
+			Delta:    deltaStr,
+			DeltaPct: pct,
+			Improved: improved,
+			Neutral:  neutral,
+		}
+	}
+
+	list := []metrics.ComparisonMetric{
+		makeMetric("Requests/sec", base.RequestsPerSec, current.RequestsPerSec, "", true),
+		makeMetric("Avg Latency", base.LatencyMs["avg"], curMs(current.Latency.Avg), "ms", false),
+		makeMetric("P50 Latency", base.LatencyMs["p50"], curMs(current.Latency.P50), "ms", false),
+		makeMetric("P95 Latency", base.LatencyMs["p95"], curMs(current.Latency.P95), "ms", false),
+		makeMetric("P99 Latency", base.LatencyMs["p99"], curMs(current.Latency.P99), "ms", false),
+		makeMetric("Error Rate", base.Availability.ErrorRate, current.Availability.ErrorRate, "%", false),
+	}
+
+	return &metrics.ComparisonSummary{
+		BaselineFile: baselinePath,
+		Metrics:      list,
+	}, nil
 }
