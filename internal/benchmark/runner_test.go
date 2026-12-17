@@ -205,3 +205,39 @@ func TestRenderTUIFrame(t *testing.T) {
 		}
 	}
 }
+
+func TestBenchmarkSwarmURLs(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(r.URL.Path))
+	}))
+	defer server.Close()
+
+	cfg := &config.Config{
+		URL:         server.URL + "/a",
+		URLs:        []string{server.URL + "/a", server.URL + "/b", server.URL + "/c"},
+		Threads:     2,
+		Connections: 6,
+		Duration:    400 * time.Millisecond,
+		Timeout:     2 * time.Second,
+		Method:      "GET",
+	}
+
+	summary := Run(cfg)
+	if len(summary.Swarm) != 3 {
+		t.Fatalf("expected 3 swarm URL summaries, got %d", len(summary.Swarm))
+	}
+	if len(summary.SwarmReports) != 3 {
+		t.Fatalf("expected 3 independent swarm URL reports, got %d", len(summary.SwarmReports))
+	}
+	for _, u := range summary.Swarm {
+		if u.Requests == 0 {
+			t.Errorf("expected > 0 requests for %s", u.URL)
+		}
+	}
+	for _, sr := range summary.SwarmReports {
+		if sr.Summary == nil || sr.Summary.TotalRequests == 0 || sr.Summary.Latency.P95 == 0 {
+			t.Errorf("expected full Summary for %s, got %+v", sr.URL, sr.Summary)
+		}
+	}
+}

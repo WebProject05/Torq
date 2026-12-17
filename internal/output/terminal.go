@@ -129,6 +129,25 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 		b.WriteString("\n")
 	}
 
+	// 2b. Swarm URL Breakdown (if multiple URLs tested concurrently)
+	if len(s.Swarm) > 0 {
+		b.WriteString(st.cyan("Swarm URL Breakdown:") + "\n")
+		b.WriteString(fmt.Sprintf("  %-38s %-9s %-10s %-11s %-11s %-11s %s\n",
+			"URL", "Requests", "RPS", "Avg", "Min", "Max", "Errors"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 106))) + "\n")
+		for _, u := range s.Swarm {
+			label := u.URL
+			if len(label) > 36 {
+				label = label[:33] + "..."
+			}
+			errStr := fmt.Sprintf("%d (%.1f%%)", u.Failed, u.ErrorRate)
+			b.WriteString(fmt.Sprintf("  %-38s %-9d %-10.2f %-11s %-11s %-11s %s\n",
+				label, u.Requests, u.RPS, formatDuration(u.AvgLatency),
+				formatDuration(u.MinLatency), formatDuration(u.MaxLatency), errStr))
+		}
+		b.WriteString("\n")
+	}
+
 	// 3. Latency Statistics & Percentiles (compact 2-column layout)
 	b.WriteString(st.cyan("Latency:") + "\n")
 	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "Min:", formatDuration(s.Latency.Min), "50% (P50):", formatDuration(s.Latency.P50)))
@@ -309,6 +328,19 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 			b.WriteString(fmt.Sprintf("  %-15s %-14s %-14s %s\n", m.Name, m.Baseline, m.Current, deltaStyled))
 		}
 		b.WriteString("\n")
+	}
+
+	// 14. Separate Full Report for Each Swarm URL
+	if len(s.SwarmReports) > 0 {
+		for i, r := range s.SwarmReports {
+			b.WriteString(st.dim(strings.Repeat("═", 88)) + "\n")
+			b.WriteString(st.cyan(fmt.Sprintf("ENDPOINT REPORT [%d/%d]: %s", i+1, len(s.SwarmReports), r.URL)) + "\n")
+			b.WriteString(st.dim(strings.Repeat("═", 88)) + "\n")
+			subCfg := *cfg
+			subCfg.URL = r.URL
+			subCfg.URLs = nil
+			b.WriteString(PrintTerminal(&subCfg, r.Summary))
+		}
 	}
 
 	return b.String()

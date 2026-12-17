@@ -295,6 +295,8 @@ func (a *tuiApp) renderHelp() {
 		"  P                Open workload presets (Smoke, Load, Spike, Step-Load, SLA)",
 		"  H                Open session run history & pin baseline (*)",
 		"  L / S            Load or Save JSON config profile",
+		"  I                Import request from a cURL command",
+		"  G                Generate GitHub Actions CI workflow YAML",
 		"  E / M / W        Export JSON / Markdown / HTML report (Report screen)",
 		"  Q / Ctrl+C       Stop running test or quit Gork",
 	}
@@ -310,4 +312,64 @@ func (a *tuiApp) renderHelp() {
 	b.WriteString(" \033[2mPress any key to return...\033[0m\033[K\n")
 	b.WriteString("\033[J")
 	fmt.Fprint(a.out, b.String())
+}
+
+func (a *tuiApp) renderCurlImport() {
+	termW, _ := a.termSize()
+	w := minInt(96, maxInt(76, termW-4))
+	var b strings.Builder
+
+	b.WriteString("\033[H")
+	b.WriteString("\033[2m╭" + strings.Repeat("─", w-2) + "╮\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;36mIMPORT cURL COMMAND\033[0m  \033[2mPaste a curl command from Chrome DevTools or Postman\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m├" + strings.Repeat("─", w-2) + "┤\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[2mExample: curl -X POST -H \"Content-Type: application/json\" -d '{\"id\":1}' https://api.example.com\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("", w-4) + " \033[2m│\033[0m\033[K\n")
+
+	display := a.curlBuf
+	if len(display) > w-8 {
+		display = "..." + display[len(display)-(w-11):]
+	}
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;33m> "+display+"█\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m╰" + strings.Repeat("─", w-2) + "╯\033[0m\033[K\n")
+	b.WriteString(" \033[2m[Enter] Import into Profile  [Esc] Cancel\033[0m\033[K\n")
+	b.WriteString("\033[J")
+	fmt.Fprint(a.out, b.String())
+}
+
+func generateCIWorkflowYAML(cfg *config.Config) string {
+	cmd := buildCLICommand(cfg)
+	if !strings.Contains(cmd, "--json") {
+		cmd += " --json -o gork-results.json"
+	}
+	return fmt.Sprintf(`name: Gork API Performance Gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Build Gork
+        run: go build -o gork ./cmd/gork
+
+      - name: Run SLA Benchmark
+        run: ./%s
+
+      - name: Upload Benchmark Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gork-benchmark-report
+          path: gork-results.json
+`, cmd)
 }

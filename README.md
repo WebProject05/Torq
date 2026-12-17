@@ -11,7 +11,8 @@
 ## Key Features
 
 - **Fast & Connection-Friendly**: Reuses Keep-Alive connections (HTTP/1.1 and HTTP/2) so you don't run out of sockets.
-- **Live Progress & TUI (`--tui`)**: Shows a 500ms live status line by default, or pass `--tui` for a clean live dashboard with RPS trend, percentiles, and status counts.
+- **Swarm URL Hitter (`--urls`, `--urls-file`)**: Test a group of endpoints concurrently and get a per-URL latency/RPS/error breakdown.
+- **Interactive TUI (`--tui`)**: Full workspace with presets, cURL import, pre-flight ping, live dashboard, run history, and JSON/Markdown/HTML/CI export.
 - **Visual Latency Histogram & Phase Bars**: Terminal output includes latency distribution bars and HTTP phase shares (DNS, TCP, TLS, TTFB, Content).
 - **Baseline Comparison (`--compare`)**: Compare any run against a saved `--json` report to spot speedups or regressions.
 - **JSON Config Profiles (`--config`)**: Save all benchmark settings in a JSON file and pass the target URL (or overrides) on the command line.
@@ -168,6 +169,8 @@ gork [options] <url>
 | `--max-latency` | | `500ms` | Breakpoint P95 latency limit |
 | `--max-error-rate` | | `1.0` | Breakpoint error rate limit (%) |
 | `--max-conns` | | `1000` | Max connections for step-load |
+| `--urls` | | `""` | Comma-separated URLs for concurrent swarm testing |
+| `--urls-file` | | `""` | File with target URLs (one per line) |
 | `--method` | `-X` | `"GET"` | HTTP method |
 | `--header` | `-H` | `[]` | HTTP header `'Key: Value'` (repeatable) |
 | `--body` | `-b` | `""` | Inline request body |

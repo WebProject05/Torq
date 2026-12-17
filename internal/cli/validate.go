@@ -17,10 +17,10 @@ const (
 	MaxThreads = 10000
 )
 
-// ValidateForRun enforces full validation including a non-empty target URL before starting a benchmark.
+// ValidateForRun enforces full validation including a non-empty target URL (or swarm URLs) before starting a benchmark.
 func ValidateForRun(cfg *config.Config) error {
-	if cfg.URL == "" {
-		return fmt.Errorf("target URL is required (e.g., http://localhost:3000)")
+	if cfg.URL == "" && len(cfg.URLs) == 0 {
+		return fmt.Errorf("target URL or Swarm URLs required (e.g., http://localhost:3000)")
 	}
 	copied := *cfg
 	copied.TUI = false
@@ -29,19 +29,20 @@ func ValidateForRun(cfg *config.Config) error {
 
 // Validate checks the configuration for fatal errors.
 func Validate(cfg *config.Config) error {
-	if cfg.URL == "" {
+	if cfg.URL == "" && len(cfg.URLs) == 0 {
 		if !cfg.TUI {
 			return fmt.Errorf("target URL is required as a positional argument (e.g., http://localhost:8080/api)")
 		}
 	} else {
-		u, err := url.ParseRequestURI(cfg.URL)
-		if err != nil || u.Host == "" {
-			return fmt.Errorf("invalid URL %q: must include scheme and host (e.g. http://example.com)", cfg.URL)
+		if cfg.URL != "" {
+			if err := validateURL(cfg.URL); err != nil {
+				return err
+			}
 		}
-
-		scheme := strings.ToLower(u.Scheme)
-		if scheme != "http" && scheme != "https" {
-			return fmt.Errorf("unsupported URL scheme %q: only http and https are supported", u.Scheme)
+		for _, target := range cfg.URLs {
+			if err := validateURL(target); err != nil {
+				return fmt.Errorf("swarm URL: %w", err)
+			}
 		}
 	}
 
@@ -220,4 +221,56 @@ func ParseThresholds(raw string) ([]config.ThresholdRule, error) {
 	}
 
 	return rules, nil
+}
+
+func validateURL(raw string) error {
+	u, err := url.ParseRequestURI(raw)
+	if err != nil || u.Host == "" {
+		return fmt.Errorf("invalid URL %q: must include scheme and host (e.g. http://example.com)", raw)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return fmt.Errorf("unsupported URL scheme %q: only http and https are supported", u.Scheme)
+	}
+	return nil
+}
+
+// ResolveSwarmURLs parses comma-separated URLs and/or a newline-delimited URLs file into a deduplicated slice.
+func ResolveSwarmURLs(urlsRaw, urlsFile, primaryURL string) ([]string, error) {
+	seen := make(map[string]bool)
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			return
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+
+	if primaryURL != "" {
+		add(primaryURL)
+	}
+	if urlsRaw != "" {
+		for _, part := range strings.Split(urlsRaw, ",") {
+			add(part)
+		}
+	}
+	if urlsFile != "" {
+		data, err := os.ReadFile(urlsFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read --urls-file %q: %w", urlsFile, err)
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			add(line)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no valid URLs found in --urls / --urls-file")
+	}
+	return out, nil
 }

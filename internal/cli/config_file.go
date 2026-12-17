@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"gork/internal/config"
@@ -13,6 +14,8 @@ import (
 // Any parameter set on the CLI overrides the corresponding value from the config file.
 type FileConfig struct {
 	URL               *string  `json:"url"`
+	URLs              []string `json:"urls"`
+	URLsFile          *string  `json:"urls_file"`
 	Threads           *int     `json:"threads"`
 	Connections       *int     `json:"connections"`
 	CPUs              *int     `json:"cpus"`
@@ -74,6 +77,13 @@ func applyFileConfig(
 
 	if fc.URL != nil && cfg.URL == "" {
 		cfg.URL = *fc.URL
+	}
+	if len(fc.URLs) > 0 && !isSet("urls") {
+		cfg.URLs = append([]string(nil), fc.URLs...)
+		cfg.URLsRaw = strings.Join(fc.URLs, ", ")
+	}
+	if fc.URLsFile != nil && !isSet("urls-file") {
+		cfg.URLsFile = *fc.URLsFile
 	}
 	if fc.Threads != nil && !isSet("t", "threads") {
 		cfg.Threads = *fc.Threads
@@ -257,6 +267,8 @@ func SaveConfigFile(path string, cfg *config.Config) error {
 
 	fc := FileConfig{
 		URL:               &cfg.URL,
+		URLs:              cfg.URLs,
+		URLsFile:          &cfg.URLsFile,
 		Threads:           &cfg.Threads,
 		Connections:       &cfg.Connections,
 		CPUs:              &cfg.CPUs,

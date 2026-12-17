@@ -57,6 +57,7 @@ func (p *PhaseStats) Avg() time.Duration {
 
 // Result represents a single HTTP transaction outcome with fine-grained trace diagnostics.
 type Result struct {
+	TargetURL  string
 	StatusCode int
 	Latency    time.Duration
 	BytesRead  int64
@@ -111,14 +112,17 @@ type Collector struct {
 
 	Errors map[string]int64
 
+	URLCollectors map[string]*Collector
+
 	Buckets [numBuckets]int64
 }
 
 // NewCollector initializes a fresh metrics collector.
 func NewCollector() *Collector {
 	return &Collector{
-		StatusCodes: make(map[int]int64),
-		Errors:      make(map[string]int64),
+		StatusCodes:   make(map[int]int64),
+		Errors:        make(map[string]int64),
+		URLCollectors: make(map[string]*Collector),
 	}
 }
 
@@ -219,6 +223,17 @@ func (c *Collector) Record(res Result) {
 		b := latencyToBucket(res.Latency)
 		c.Buckets[b]++
 	}
+
+	if res.TargetURL != "" {
+		subCol, ok := c.URLCollectors[res.TargetURL]
+		if !ok {
+			subCol = NewCollector()
+			c.URLCollectors[res.TargetURL] = subCol
+		}
+		subRes := res
+		subRes.TargetURL = ""
+		subCol.Record(subRes)
+	}
 }
 
 // Merge combines another collector's aggregated metrics in O(1) time.
@@ -276,6 +291,15 @@ func (c *Collector) Merge(other *Collector) {
 	for i := 0; i < numBuckets; i++ {
 		c.Buckets[i] += other.Buckets[i]
 	}
+
+	for u, oSub := range other.URLCollectors {
+		subCol, ok := c.URLCollectors[u]
+		if !ok {
+			subCol = NewCollector()
+			c.URLCollectors[u] = subCol
+		}
+		subCol.Merge(oSub)
+	}
 }
 
 // categorizeError groups network and protocol errors into clean human-readable labels.
@@ -315,4 +339,3 @@ func categorizeError(err error) string {
 		return msg
 	}
 }
-

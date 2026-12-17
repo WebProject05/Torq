@@ -42,14 +42,27 @@ func NewBuilder(cfg *config.Config) *Builder {
 	}
 }
 
+// TargetURLs returns all configured target URLs (swarm list or single URL).
+func (b *Builder) TargetURLs() []string {
+	if len(b.cfg.URLs) > 0 {
+		return b.cfg.URLs
+	}
+	return []string{b.cfg.URL}
+}
+
 // BuildWithContext creates a fresh http.Request bound to the worker context.
 func (b *Builder) BuildWithContext(ctx context.Context) (*http.Request, error) {
+	return b.BuildURLWithContext(ctx, b.cfg.URL)
+}
+
+// BuildURLWithContext creates a fresh http.Request for the specified target URL.
+func (b *Builder) BuildURLWithContext(ctx context.Context, targetURL string) (*http.Request, error) {
 	var bodyReader io.Reader
 	if len(b.cfg.Body) > 0 {
 		bodyReader = bytes.NewReader(b.cfg.Body)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, b.cfg.Method, b.cfg.URL, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, b.cfg.Method, targetURL, bodyReader)
 	if err != nil {
 		return nil, err
 	}

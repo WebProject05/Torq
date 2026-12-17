@@ -230,14 +230,21 @@ func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 		method = "GET"
 	}
 	modeBadge := "STANDARD"
-	if cfg.StepLoad {
+	if len(cfg.URLs) > 1 {
+		modeBadge = fmt.Sprintf("SWARM:%d", len(cfg.URLs))
+	} else if cfg.StepLoad {
 		modeBadge = "STEP-LOAD"
 	} else if len(cfg.Stages) > 0 {
 		modeBadge = "STAGED"
 	}
 
+	targetDisplay := cfg.URL
+	if len(cfg.URLs) > 1 {
+		targetDisplay = fmt.Sprintf("%d URLs (%s, ...)", len(cfg.URLs), cfg.URLs[0])
+	}
+
 	// Header box
-	targetLine := fmt.Sprintf("\033[1;36mGORK LIVE\033[0m [\033[33m%s\033[0m]  \033[1m%s\033[0m %s", modeBadge, method, truncateVisible(cfg.URL, totalWidth-32))
+	targetLine := fmt.Sprintf("\033[1;36mGORK LIVE\033[0m [\033[33m%s\033[0m]  \033[1m%s\033[0m %s", modeBadge, method, truncateVisible(targetDisplay, totalWidth-34))
 	var progressLine string
 	if totalDuration > 0 {
 		pct := (elapsed.Seconds() / totalDuration.Seconds()) * 100.0

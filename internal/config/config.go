@@ -47,6 +47,9 @@ type Config struct {
 
 	// HTTP Request
 	URL               string        // Target URL
+	URLs              []string      // Swarm mode: multiple target URLs hit concurrently
+	URLsRaw           string        // Raw --urls comma-separated string
+	URLsFile          string        // Path to file containing target URLs (one per line)
 	Method            string        // HTTP method (GET, POST, PUT, etc.)
 	Headers           []string      // Custom HTTP headers (key: value)
 	Body              []byte        // Request payload

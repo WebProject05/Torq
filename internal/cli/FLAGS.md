@@ -53,6 +53,8 @@ gork [options] <url>
 | `--max-latency` | | `duration` | `500ms` | Breakpoint | Saturation threshold: maximum tolerable P95 latency |
 | `--max-error-rate`| | `float` | `1.0` | Breakpoint | Saturation threshold: maximum tolerable error rate % (`1.0` = 1%) |
 | `--max-conns` | | `int` | `1000` | Breakpoint | Safety ceiling concurrency for step-load testing |
+| `--urls` | | `string` | `""` | HTTP | Comma-separated target URLs for concurrent swarm testing |
+| `--urls-file` | | `string` | `""` | HTTP | File with target URLs (one per line) for swarm testing |
 | `--method` | `-X` | `string` | `"GET"` | HTTP | HTTP method (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`) |
 | `--header` | `-H` | `string` | `[]` | HTTP | Custom HTTP header `'Key: Value'` (repeatable) |
 | `--body` | `-b` | `string` | `""` | HTTP | Inline request body string |

@@ -3,6 +3,7 @@ package metrics
 import (
 	"fmt"
 	"math"
+	"sort"
 	"time"
 
 	"gork/internal/config"
@@ -147,6 +148,25 @@ type ComparisonSummary struct {
 	Metrics      []ComparisonMetric `json:"metrics"`
 }
 
+// URLSummary records aggregated performance metrics for a single URL in a swarm run.
+type URLSummary struct {
+	URL        string        `json:"url"`
+	Requests   int64         `json:"requests"`
+	Successful int64         `json:"successful"`
+	Failed     int64         `json:"failed"`
+	ErrorRate  float64       `json:"error_rate_pct"`
+	RPS        float64       `json:"rps"`
+	AvgLatency time.Duration `json:"avg_latency"`
+	MinLatency time.Duration `json:"min_latency"`
+	MaxLatency time.Duration `json:"max_latency"`
+}
+
+// SwarmURLReport holds the complete independent benchmark Summary for a single URL in a swarm run.
+type SwarmURLReport struct {
+	URL     string   `json:"url"`
+	Summary *Summary `json:"summary"`
+}
+
 // Summary represents the comprehensive benchmark report.
 type Summary struct {
 	TotalRequests  int64         `json:"total_requests"`
@@ -170,8 +190,10 @@ type Summary struct {
 	Diagnosis  *DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *ThresholdSummary  `json:"thresholds,omitempty"`
 	Comparison *ComparisonSummary `json:"comparison,omitempty"`
-	Analytics  *AnalyticsSummary  `json:"analytics,omitempty"`
-	Histogram  []LatencyBucket    `json:"histogram,omitempty"`
+	Analytics    *AnalyticsSummary  `json:"analytics,omitempty"`
+	Histogram    []LatencyBucket    `json:"histogram,omitempty"`
+	Swarm        []URLSummary       `json:"swarm,omitempty"`
+	SwarmReports []SwarmURLReport   `json:"swarm_reports,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
 	Errors      map[string]int64 `json:"errors,omitempty"`
@@ -293,6 +315,34 @@ func (c *Collector) CalculateSummary(duration time.Duration) *Summary {
 
 	s.Diagnosis = diagnose(s)
 	s.Analytics = c.computeAnalytics(s, latCount)
+
+	if len(c.URLCollectors) > 1 {
+		urls := make([]string, 0, len(c.URLCollectors))
+		for u := range c.URLCollectors {
+			urls = append(urls, u)
+		}
+		sort.Strings(urls)
+		s.Swarm = make([]URLSummary, 0, len(urls))
+		s.SwarmReports = make([]SwarmURLReport, 0, len(urls))
+		for _, u := range urls {
+			subSum := c.URLCollectors[u].CalculateSummary(duration)
+			s.Swarm = append(s.Swarm, URLSummary{
+				URL:        u,
+				Requests:   subSum.TotalRequests,
+				Successful: subSum.Successful,
+				Failed:     subSum.Failed,
+				ErrorRate:  subSum.Availability.ErrorRate,
+				RPS:        subSum.RequestsPerSec,
+				AvgLatency: subSum.Latency.Avg,
+				MinLatency: subSum.Latency.Min,
+				MaxLatency: subSum.Latency.Max,
+			})
+			s.SwarmReports = append(s.SwarmReports, SwarmURLReport{
+				URL:     u,
+				Summary: subSum,
+			})
+		}
+	}
 
 	return s
 }

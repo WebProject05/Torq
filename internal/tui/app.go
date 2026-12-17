@@ -28,6 +28,7 @@ const (
 	screenPresets
 	screenHistory
 	screenHelp
+	screenCurlImport
 )
 
 type keyKind int
@@ -90,11 +91,11 @@ func Run(ctx context.Context, cfg *config.Config) *metrics.Summary {
 		cfg:         cfg,
 		out:         out,
 		keys:        startKeyReader(os.Stdin),
-		tabs:        buildTabs(),
 		presets:     buildPresets(),
 		baselineIdx: -1,
 		mode:        screenSetup,
 	}
+	app.tabs = buildTabs(app)
 
 	if cfg.ConfigFile != "" {
 		app.setStatus(fmt.Sprintf("Loaded config profile: %s", cfg.ConfigFile), false)
@@ -125,8 +126,11 @@ type tuiApp struct {
 	statusMsg    string
 	statusErr    bool
 	preFlightMsg string
+	curlBuf      string
+	bodyFilePath string
 	lastSum      *metrics.Summary
 	reportText   string
+	reportTab    int
 	scroll       int
 }
 
@@ -225,6 +229,18 @@ func (a *tuiApp) loop() *metrics.Summary {
 				}
 				a.mode = a.prevMode
 			}
+
+		case screenCurlImport:
+			a.renderCurlImport()
+			select {
+			case <-a.ctx.Done():
+				return a.lastSum
+			case ev, ok := <-a.keys:
+				if !ok {
+					return a.lastSum
+				}
+				a.handleCurlImportKey(ev)
+			}
 		}
 	}
 }
@@ -318,6 +334,11 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 			}
 		case 'p', 'P':
 			a.mode = screenPresets
+		case 'i', 'I':
+			a.curlBuf = ""
+			a.mode = screenCurlImport
+		case 'g', 'G':
+			a.exportCIWorkflow()
 		case 't', 'T':
 			a.setStatus("Running pre-flight check...", false)
 			a.renderSetup()
@@ -420,7 +441,8 @@ func (a *tuiApp) runBenchmarkLive() {
 				sum.Comparison = compareRunSummaries(fmt.Sprintf("Run #%d (%s)", baseRec.id, baseRec.timestamp.Format("15:04:05")), baseRec.summary, sum)
 			}
 			a.lastSum = sum
-			a.reportText = output.PrintTerminal(a.cfg, sum)
+			a.reportTab = 0
+			a.reportText = a.activeReportText()
 			modeName := "STANDARD"
 			if a.cfg.StepLoad {
 				modeName = "STEP-LOAD"
@@ -479,6 +501,20 @@ func (a *tuiApp) handleReportKey(ev keyEvent) bool {
 		a.scroll = 0
 	case keyEnd:
 		a.scroll = maxScroll
+	case keyLeft:
+		if a.lastSum != nil && len(a.lastSum.SwarmReports) > 0 {
+			totalTabs := 1 + len(a.lastSum.SwarmReports)
+			a.reportTab = (a.reportTab - 1 + totalTabs) % totalTabs
+			a.reportText = a.activeReportText()
+			a.scroll = 0
+		}
+	case keyRight, keyTab:
+		if a.lastSum != nil && len(a.lastSum.SwarmReports) > 0 {
+			totalTabs := 1 + len(a.lastSum.SwarmReports)
+			a.reportTab = (a.reportTab + 1) % totalTabs
+			a.reportText = a.activeReportText()
+			a.scroll = 0
+		}
 	case keyRune:
 		switch ev.ch {
 		case 'q', 'Q':
@@ -499,6 +535,8 @@ func (a *tuiApp) handleReportKey(ev keyEvent) bool {
 			a.exportReportMarkdown()
 		case 'w', 'W':
 			a.exportReportHTML()
+		case 'g', 'G':
+			a.exportCIWorkflow()
 		case 'h', 'H':
 			a.prevMode = screenReport
 			a.mode = screenHistory
@@ -516,6 +554,27 @@ func (a *tuiApp) handleReportKey(ev keyEvent) bool {
 		}
 	}
 	return false
+}
+
+func (a *tuiApp) activeReportLabel() string {
+	if a.lastSum != nil && a.reportTab > 0 && a.reportTab <= len(a.lastSum.SwarmReports) {
+		return a.lastSum.SwarmReports[a.reportTab-1].URL
+	}
+	return a.cfg.URL
+}
+
+func (a *tuiApp) activeReportText() string {
+	if a.lastSum == nil {
+		return ""
+	}
+	if a.reportTab > 0 && a.reportTab <= len(a.lastSum.SwarmReports) {
+		sr := a.lastSum.SwarmReports[a.reportTab-1]
+		subCfg := *a.cfg
+		subCfg.URL = sr.URL
+		subCfg.URLs = nil
+		return output.PrintTerminal(&subCfg, sr.Summary)
+	}
+	return output.PrintTerminal(a.cfg, a.lastSum)
 }
 
 func (a *tuiApp) exportReportJSON() {
@@ -564,6 +623,40 @@ func (a *tuiApp) exportReportHTML() {
 	a.setStatus(fmt.Sprintf("Exported HTML report to %s", path), false)
 }
 
+func (a *tuiApp) exportCIWorkflow() {
+	path := "gork-benchmark.yml"
+	yaml := generateCIWorkflowYAML(a.cfg)
+	if err := os.WriteFile(path, []byte(yaml), 0644); err != nil {
+		a.setStatus(fmt.Sprintf("Failed to write %s: %v", path, err), true)
+		return
+	}
+	a.setStatus(fmt.Sprintf("Generated GitHub Actions CI workflow: %s", path), false)
+}
+
+func (a *tuiApp) handleCurlImportKey(ev keyEvent) {
+	switch ev.kind {
+	case keyEsc:
+		a.curlBuf = ""
+		a.mode = screenSetup
+		a.setStatus("cURL import cancelled.", false)
+	case keyEnter:
+		if err := cli.ApplyCurlToConfig(a.curlBuf, a.cfg); err != nil {
+			a.setStatus("cURL import failed: "+err.Error(), true)
+		} else {
+			a.setStatus(fmt.Sprintf("Imported %s %s (%d header(s))", a.cfg.Method, a.cfg.URL, len(a.cfg.Headers)), false)
+		}
+		a.curlBuf = ""
+		a.mode = screenSetup
+	case keyBackspace:
+		runes := []rune(a.curlBuf)
+		if len(runes) > 0 {
+			a.curlBuf = string(runes[:len(runes)-1])
+		}
+	case keyRune:
+		a.curlBuf += string(ev.ch)
+	}
+}
+
 func (a *tuiApp) renderSetup() {
 	termW, _ := a.termSize()
 	totalW := minInt(114, maxInt(80, termW-2))
@@ -573,7 +666,9 @@ func (a *tuiApp) renderSetup() {
 
 	// Top brand & mode bar
 	modeBadge := "STANDARD"
-	if a.cfg.StepLoad {
+	if len(a.cfg.URLs) > 1 {
+		modeBadge = fmt.Sprintf("SWARM (%d URLs)", len(a.cfg.URLs))
+	} else if a.cfg.StepLoad {
 		modeBadge = "STEP-LOAD"
 	} else if len(a.cfg.Stages) > 0 {
 		modeBadge = "STAGED"
@@ -700,7 +795,7 @@ func (a *tuiApp) renderSetup() {
 	}
 	b.WriteString("\033[2m│\033[0m " + padVisible(statusColor+a.statusMsg+"\033[0m", totalW-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m╰" + strings.Repeat("─", totalW-2) + "╯\033[0m\033[K\n")
-	b.WriteString(" \033[2m[←/→] Tab  [Enter] Edit  [P] Presets  [T] Test URL  [R] Run  [H] History  [L/S] Config  [?] Help  [Q] Quit\033[0m\033[K\n")
+	b.WriteString(" \033[2m[←/→] Tab  [Enter] Edit  [P] Presets  [I] cURL  [T] Test  [R] Run  [H] History  [G] CI  [?] Help  [Q] Quit\033[0m\033[K\n")
 	b.WriteString("\033[J")
 
 	fmt.Fprint(a.out, b.String())
@@ -811,8 +906,29 @@ func (a *tuiApp) renderReport() {
 
 	var b strings.Builder
 	b.WriteString("\033[H")
-	b.WriteString(fmt.Sprintf("\033[1;36mGORK REPORT\033[0m  \033[2m%s (lines %d-%d of %d)\033[0m\033[K\n",
-		a.cfg.URL, a.scroll+1, end, len(lines)))
+	pct := 100
+	if len(lines) > 0 {
+		pct = (end * 100) / len(lines)
+	}
+	b.WriteString(fmt.Sprintf("\033[1;36mGORK REPORT\033[0m  \033[2m%s (lines %d-%d of %d · %d%%)\033[0m\033[K\n",
+		a.activeReportLabel(), a.scroll+1, end, len(lines), pct))
+	if a.lastSum != nil && len(a.lastSum.SwarmReports) > 0 {
+		var rTabs []string
+		if a.reportTab == 0 {
+			rTabs = append(rTabs, "\033[1;30;46m Overall \033[0m")
+		} else {
+			rTabs = append(rTabs, "\033[2m Overall \033[0m")
+		}
+		for i, sr := range a.lastSum.SwarmReports {
+			lbl := fmt.Sprintf(" %d:%s ", i+1, truncateVisible(sr.URL, 22))
+			if a.reportTab == i+1 {
+				rTabs = append(rTabs, "\033[1;30;46m"+lbl+"\033[0m")
+			} else {
+				rTabs = append(rTabs, "\033[2m"+lbl+"\033[0m")
+			}
+		}
+		b.WriteString(" " + strings.Join(rTabs, " ") + "\033[K\n")
+	}
 	b.WriteString("\033[2m" + strings.Repeat("─", totalW) + "\033[0m\033[K\n")
 
 	for i := a.scroll; i < end; i++ {
@@ -877,15 +993,20 @@ func buildCLICommand(c *config.Config) string {
 	if c.CompareFile != "" {
 		parts = append(parts, fmt.Sprintf("--compare %q", c.CompareFile))
 	}
-	if c.URL != "" {
+	if len(c.URLs) > 0 && c.URLsFile == "" {
+		parts = append(parts, fmt.Sprintf("--urls %q", strings.Join(c.URLs, ",")))
+	} else if c.URLsFile != "" {
+		parts = append(parts, fmt.Sprintf("--urls-file %q", c.URLsFile))
+	}
+	if c.URL != "" && len(c.URLs) <= 1 {
 		parts = append(parts, c.URL)
-	} else {
+	} else if len(c.URLs) == 0 {
 		parts = append(parts, "<url>")
 	}
 	return strings.Join(parts, " ")
 }
 
-func buildTabs() []tabDef {
+func buildTabs(a *tuiApp) []tabDef {
 	methods := []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"}
 
 	return []tabDef{
@@ -897,6 +1018,49 @@ func buildTabs() []tabDef {
 					hint:  "HTTP or HTTPS endpoint (e.g. http://localhost:3000/api)",
 					get:   func(c *config.Config) string { return c.URL },
 					set:   func(c *config.Config, v string) error { c.URL = v; return nil },
+				},
+				{
+					label: "Swarm URLs (--urls)",
+					hint:  "Comma-separated URLs to hit concurrently (e.g. http://a/1, http://a/2)",
+					get:   func(c *config.Config) string { return c.URLsRaw },
+					set: func(c *config.Config, v string) error {
+						if v == "" {
+							c.URLsRaw = ""
+							c.URLs = nil
+							return nil
+						}
+						urls, err := cli.ResolveSwarmURLs(v, c.URLsFile, "")
+						if err != nil {
+							return err
+						}
+						c.URLsRaw = v
+						c.URLs = urls
+						if c.URL == "" && len(urls) > 0 {
+							c.URL = urls[0]
+						}
+						return nil
+					},
+				},
+				{
+					label: "URLs File",
+					hint:  "Load Swarm URLs from file (one per line, # comments allowed)",
+					get:   func(c *config.Config) string { return c.URLsFile },
+					set: func(c *config.Config, v string) error {
+						if v == "" {
+							c.URLsFile = ""
+							return nil
+						}
+						urls, err := cli.ResolveSwarmURLs(c.URLsRaw, v, "")
+						if err != nil {
+							return err
+						}
+						c.URLsFile = v
+						c.URLs = urls
+						if c.URL == "" && len(urls) > 0 {
+							c.URL = urls[0]
+						}
+						return nil
+					},
 				},
 				{
 					label: "HTTP Method",
@@ -942,6 +1106,24 @@ func buildTabs() []tabDef {
 					hint:  "Inline request payload (e.g. {\"hello\":\"world\"})",
 					get:   func(c *config.Config) string { return string(c.Body) },
 					set:   func(c *config.Config, v string) error { c.Body = []byte(v); return nil },
+				},
+				{
+					label: "Body File",
+					hint:  "Load request payload from a file (e.g. ./payload.json)",
+					get:   func(c *config.Config) string { return a.bodyFilePath },
+					set: func(c *config.Config, v string) error {
+						if v == "" {
+							a.bodyFilePath = ""
+							return nil
+						}
+						data, err := os.ReadFile(v)
+						if err != nil {
+							return fmt.Errorf("failed to read body file %q: %w", v, err)
+						}
+						a.bodyFilePath = v
+						c.Body = data
+						return nil
+					},
 				},
 				{
 					label: "Timeout",

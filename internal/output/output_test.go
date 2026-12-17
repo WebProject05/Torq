@@ -307,4 +307,19 @@ func TestPrintMarkdownAndHTML(t *testing.T) {
 			t.Errorf("expected %q in HTML output", want)
 		}
 	}
+
+	// Verify separate per-URL reports in Terminal and JSON
+	s.SwarmReports = []metrics.SwarmURLReport{
+		{URL: "https://api.example.com/a", Summary: &metrics.Summary{TotalRequests: 100, RequestsPerSec: 10}},
+		{URL: "https://api.example.com/b", Summary: &metrics.Summary{TotalRequests: 100, RequestsPerSec: 10}},
+	}
+	termOut := PrintTerminal(cfg, s)
+	if !strings.Contains(termOut, "ENDPOINT REPORT [1/2]: https://api.example.com/a") ||
+		!strings.Contains(termOut, "ENDPOINT REPORT [2/2]: https://api.example.com/b") {
+		t.Errorf("expected separate endpoint reports in terminal output")
+	}
+	jsonOut, err := PrintJSON(s)
+	if err != nil || !strings.Contains(jsonOut, `"swarm_reports"`) {
+		t.Errorf("expected swarm_reports in JSON output, err=%v", err)
+	}
 }

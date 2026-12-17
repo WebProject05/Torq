@@ -68,6 +68,9 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (*config.Config, error) 
 	fs.IntVar(&cfg.Rate, "r", 0, "Target requests per second (0 = unlimited)")
 	fs.IntVar(&cfg.Rate, "rate", 0, "Target requests per second")
 
+	fs.StringVar(&cfg.URLsRaw, "urls", "", "Comma-separated list of target URLs for concurrent swarm testing")
+	fs.StringVar(&cfg.URLsFile, "urls-file", "", "Path to file with target URLs (one per line) for swarm testing")
+
 	fs.StringVar(&cfg.Method, "X", "GET", "HTTP method (GET, POST, PUT, DELETE, etc.)")
 	fs.StringVar(&cfg.Method, "method", "GET", "HTTP method")
 
@@ -126,6 +129,8 @@ Breakpoint / Saturation Testing:
       --max-conns <int>         Max concurrency ceiling for step load (default: 1000)
 
 HTTP Request Options:
+      --urls <list>             Comma-separated URLs for concurrent swarm testing
+      --urls-file <path>        File with target URLs (one per line) for swarm testing
   -X, --method <string>         HTTP method (default: "GET")
   -H, --header <string>         HTTP header 'Key: Value' (can be repeated)
   -b, --body <string>           Inline request body string
@@ -184,6 +189,17 @@ Examples:
 		}
 		if err := applyFileConfig(fc, cfg, setFlags, &headers, &inlineBody, &bodyFile, &stagesRaw); err != nil {
 			return nil, err
+		}
+	}
+
+	if cfg.URLsRaw != "" || cfg.URLsFile != "" {
+		urls, err := ResolveSwarmURLs(cfg.URLsRaw, cfg.URLsFile, cfg.URL)
+		if err != nil {
+			return nil, err
+		}
+		cfg.URLs = urls
+		if cfg.URL == "" && len(cfg.URLs) > 0 {
+			cfg.URL = cfg.URLs[0]
 		}
 	}
 

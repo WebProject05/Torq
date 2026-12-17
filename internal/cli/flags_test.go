@@ -251,3 +251,28 @@ func TestSaveAndLoadConfigFile(t *testing.T) {
 		t.Errorf("unexpected loaded config: %+v", loaded)
 	}
 }
+
+func TestParseArgsSwarmURLs(t *testing.T) {
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+
+	cfg, err := ParseArgs([]string{"--urls", "http://localhost:3000/a, http://localhost:3000/b"}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(cfg.URLs) != 2 {
+		t.Fatalf("expected 2 swarm URLs, got %d", len(cfg.URLs))
+	}
+
+	urlsFile := filepath.Join(t.TempDir(), "urls.txt")
+	if err := os.WriteFile(urlsFile, []byte("# comment\nhttp://localhost:3000/x\nhttp://localhost:3000/y\n"), 0644); err != nil {
+		t.Fatalf("failed to write urls file: %v", err)
+	}
+	cfg2, err := ParseArgs([]string{"--urls-file", urlsFile}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error with --urls-file: %v", err)
+	}
+	if len(cfg2.URLs) != 2 || cfg2.URLs[0] != "http://localhost:3000/x" {
+		t.Errorf("unexpected swarm URLs from file: %+v", cfg2.URLs)
+	}
+}

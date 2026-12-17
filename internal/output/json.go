@@ -56,15 +56,32 @@ type JSONReport struct {
 	Diagnosis  *metrics.DiagnosisSummary  `json:"diagnosis,omitempty"`
 	Thresholds *metrics.ThresholdSummary  `json:"thresholds,omitempty"`
 	Comparison *metrics.ComparisonSummary `json:"comparison,omitempty"`
-	Analytics  *metrics.AnalyticsSummary  `json:"analytics,omitempty"`
-	Histogram  []metrics.LatencyBucket    `json:"histogram,omitempty"`
+	Analytics    *metrics.AnalyticsSummary  `json:"analytics,omitempty"`
+	Histogram    []metrics.LatencyBucket    `json:"histogram,omitempty"`
+	Swarm        []metrics.URLSummary       `json:"swarm,omitempty"`
+	SwarmReports []JSONSwarmReport          `json:"swarm_reports,omitempty"`
 
 	StatusCodes map[int]int64    `json:"status_codes"`
 	Errors      map[string]int64 `json:"errors,omitempty"`
 }
 
+// JSONSwarmReport holds a complete independent JSONReport for a single URL in a swarm run.
+type JSONSwarmReport struct {
+	URL    string      `json:"url"`
+	Report *JSONReport `json:"report"`
+}
+
 // PrintJSON converts the summary to machine-readable indented JSON.
 func PrintJSON(s *metrics.Summary) (string, error) {
+	report := buildJSONReport(s)
+	b, err := json.MarshalIndent(report, "", "  ")
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func buildJSONReport(s *metrics.Summary) JSONReport {
 	durationSec := s.Duration.Seconds()
 
 	toMs := func(d time.Duration) float64 {
@@ -125,6 +142,7 @@ func PrintJSON(s *metrics.Summary) (string, error) {
 		Comparison:   s.Comparison,
 		Analytics:    s.Analytics,
 		Histogram:    s.Histogram,
+		Swarm:        s.Swarm,
 		StatusCodes:  s.StatusCodes,
 		Errors:       s.Errors,
 	}
@@ -140,11 +158,18 @@ func PrintJSON(s *metrics.Summary) (string, error) {
 	report.Transfer.AvgBodyBytes = s.Transfer.AvgBodyBytes
 	report.Transfer.MaxBodyBytes = s.Transfer.MaxBodyBytes
 
-	b, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return "", err
+	if len(s.SwarmReports) > 0 {
+		report.SwarmReports = make([]JSONSwarmReport, 0, len(s.SwarmReports))
+		for _, sr := range s.SwarmReports {
+			sub := buildJSONReport(sr.Summary)
+			report.SwarmReports = append(report.SwarmReports, JSONSwarmReport{
+				URL:    sr.URL,
+				Report: &sub,
+			})
+		}
 	}
-	return string(b), nil
+
+	return report
 }
 
 // CompareBaseline loads a baseline JSON report and compares it against the current summary.

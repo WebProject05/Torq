@@ -46,6 +46,17 @@ func PrintMarkdown(cfg *config.Config, s *metrics.Summary) string {
 		b.WriteString("\n")
 	}
 
+	if len(s.Swarm) > 0 {
+		b.WriteString("### Swarm URL Breakdown\n\n")
+		b.WriteString("| URL | Requests | RPS | Avg Latency | Error Rate |\n")
+		b.WriteString("| :--- | ---: | ---: | ---: | ---: |\n")
+		for _, u := range s.Swarm {
+			b.WriteString(fmt.Sprintf("| `%s` | %d | %.2f | %s | %.2f%% |\n",
+				u.URL, u.Requests, u.RPS, formatDuration(u.AvgLatency), u.ErrorRate))
+		}
+		b.WriteString("\n")
+	}
+
 	if s.Diagnosis != nil {
 		b.WriteString("### Bottleneck Diagnosis\n\n")
 		b.WriteString(fmt.Sprintf("- **Primary:** %s\n", s.Diagnosis.PrimaryBottleneck))
@@ -74,6 +85,16 @@ func PrintMarkdown(cfg *config.Config, s *metrics.Summary) string {
 			b.WriteString(fmt.Sprintf("| %s | %s | %s | %s |\n", m.Name, m.Baseline, m.Current, m.Delta))
 		}
 		b.WriteString("\n")
+	}
+
+	if len(s.SwarmReports) > 0 {
+		for _, sr := range s.SwarmReports {
+			b.WriteString("---\n\n")
+			subCfg := *cfg
+			subCfg.URL = sr.URL
+			subCfg.URLs = nil
+			b.WriteString(PrintMarkdown(&subCfg, sr.Summary))
+		}
 	}
 
 	return b.String()
@@ -139,6 +160,17 @@ h2{font-size:16px;margin:20px 0 10px;color:#e6edf3}
 		b.WriteString(`</table>`)
 	}
 
+	if len(s.Swarm) > 0 {
+		b.WriteString("### Swarm URL Breakdown\n\n")
+		b.WriteString("| URL | Requests | RPS | Avg Latency | Error Rate |\n")
+		b.WriteString("| :--- | ---: | ---: | ---: | ---: |\n")
+		for _, u := range s.Swarm {
+			b.WriteString(fmt.Sprintf("| `%s` | %d | %.2f | %s | %.2f%% |\n",
+				u.URL, u.Requests, u.RPS, formatDuration(u.AvgLatency), u.ErrorRate))
+		}
+		b.WriteString("\n")
+	}
+
 	if s.Diagnosis != nil {
 		b.WriteString(fmt.Sprintf(`<h2>Bottleneck Diagnosis</h2><div class="card"><strong>%s</strong><div class="sub" style="margin:6px 0 0">%s</div></div>`,
 			html.EscapeString(s.Diagnosis.PrimaryBottleneck), html.EscapeString(s.Diagnosis.Verdict)))
@@ -155,6 +187,22 @@ h2{font-size:16px;margin:20px 0 10px;color:#e6edf3}
 				cls, lbl, html.EscapeString(r.Metric), html.EscapeString(r.Actual), html.EscapeString(r.Operator), html.EscapeString(r.Expected)))
 		}
 		b.WriteString(`</table>`)
+	}
+
+	if len(s.SwarmReports) > 0 {
+		b.WriteString(`<h2>Per-Endpoint Reports</h2>`)
+		for _, sr := range s.SwarmReports {
+			diag := ""
+			if sr.Summary.Diagnosis != nil {
+				diag = fmt.Sprintf(" · %s", html.EscapeString(sr.Summary.Diagnosis.PrimaryBottleneck))
+			}
+			b.WriteString(fmt.Sprintf(`<div class="card" style="margin-bottom:14px"><strong>%s</strong><div class="sub" style="margin:4px 0 8px">%.2f req/s · P50 %s · P95 %s · P99 %s · Err %.2f%%%s</div></div>`,
+				html.EscapeString(sr.URL), sr.Summary.RequestsPerSec,
+				html.EscapeString(formatDuration(sr.Summary.Latency.P50)),
+				html.EscapeString(formatDuration(sr.Summary.Latency.P95)),
+				html.EscapeString(formatDuration(sr.Summary.Latency.P99)),
+				sr.Summary.Availability.ErrorRate, diag))
+		}
 	}
 
 	b.WriteString(`</div></body></html>`)

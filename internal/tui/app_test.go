@@ -29,9 +29,9 @@ func TestSetupNavigationTabsAndEditing(t *testing.T) {
 	app := &tuiApp{
 		cfg:    cfg,
 		out:    &out,
-		tabs:   buildTabs(),
 		mode:   screenSetup,
 	}
+	app.tabs = buildTabs(app)
 
 	// Edit Target URL (tab 0, cursor 0)
 	app.handleSetupKey(keyEvent{kind: keyEnter})
@@ -104,11 +104,11 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 		ctx:         context.Background(),
 		cfg:         cfg,
 		out:         &out,
-		tabs:        buildTabs(),
 		presets:     buildPresets(),
 		baselineIdx: -1,
 		mode:        screenSetup,
 	}
+	app.tabs = buildTabs(app)
 
 	// Open presets, move to "Standard Load" (index 1), apply
 	app.handleSetupKey(keyEvent{kind: keyRune, ch: 'p'})
@@ -139,5 +139,26 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 	comp := compareRunSummaries("Run #1", app.history[0].summary, &metrics.Summary{RequestsPerSec: 150})
 	if comp == nil || !comp.Metrics[0].Improved {
 		t.Errorf("expected RPS improvement in comparison, got %+v", comp)
+	}
+
+	// cURL import in TUI
+	app.handleSetupKey(keyEvent{kind: keyRune, ch: 'i'})
+	if app.mode != screenCurlImport {
+		t.Fatalf("expected screenCurlImport, got %v", app.mode)
+	}
+	for _, r := range `curl -X POST -H "X-Key: 1" -d '{"ok":true}' https://example.com/hook` {
+		app.handleCurlImportKey(keyEvent{kind: keyRune, ch: r})
+	}
+	app.handleCurlImportKey(keyEvent{kind: keyEnter})
+	if cfg.Method != "POST" || cfg.URL != "https://example.com/hook" || string(cfg.Body) != `{"ok":true}` {
+		t.Errorf("unexpected cURL import result: method=%s url=%s body=%s", cfg.Method, cfg.URL, string(cfg.Body))
+	}
+
+	// GitHub Actions CI workflow generator
+	yaml := generateCIWorkflowYAML(cfg)
+	for _, want := range []string{"Gork API Performance Gate", "actions/setup-go@v5", "--json -o gork-results.json"} {
+		if !strings.Contains(yaml, want) {
+			t.Errorf("expected %q in generated CI workflow", want)
+		}
 	}
 }
