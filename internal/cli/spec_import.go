@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -19,6 +20,7 @@ func ImportSpecAuto(path, baseURLOverride string) ([]config.TargetSpec, string, 
 	if err != nil {
 		return nil, "", fmt.Errorf("failed to read spec file %q: %w", path, err)
 	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(data, &probe); err != nil {
@@ -51,7 +53,7 @@ func ParseOpenAPI(path, baseURLOverride string) ([]config.TargetSpec, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read OpenAPI spec %q: %w", path, err)
 	}
-	return parseOpenAPIData(data, baseURLOverride)
+	return parseOpenAPIData(bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF}), baseURLOverride)
 }
 
 func parseOpenAPIData(data []byte, baseURLOverride string) ([]config.TargetSpec, error) {
@@ -171,7 +173,7 @@ func ParsePostman(path, baseURLOverride string) ([]config.TargetSpec, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read Postman collection %q: %w", path, err)
 	}
-	return parsePostmanData(data, baseURLOverride)
+	return parsePostmanData(bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF}), baseURLOverride)
 }
 
 type postmanItem struct {

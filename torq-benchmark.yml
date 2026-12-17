@@ -19,7 +19,7 @@ jobs:
         run: go build -o torq ./cmd/torq
 
       - name: Run SLA Benchmark
-        run: ./torq -c 50 -d 30s -t 4 -w 2s -r 1000 https://guthib.com --json -o torq-results.json
+        run: ./torq -c 25 -d 15s -t 4 --no-keepalive https://chopperlasantosh.vercel.app --json -o torq-results.json
 
       - name: Upload Benchmark Results
         if: always()

@@ -1,0 +1,162 @@
+{
+  "total_requests": 96542,
+  "successful": 96460,
+  "failed": 82,
+  "duration_seconds": 100.0007722,
+  "requests_per_sec": 965.4125450843269,
+  "latency_ms": {
+    "avg": 37.040939,
+    "max": 1001.1222,
+    "min": 3.364,
+    "p50": 33.496543,
+    "p75": 40.581989,
+    "p90": 48.231784,
+    "p95": 56.234132,
+    "p99": 85.769589,
+    "p99_9": 891.250938,
+    "stddev": 33.937201
+  },
+  "latency_readable": {
+    "avg": "37.04ms",
+    "max": "1.001s",
+    "min": "3.36ms",
+    "p50": "33.50ms",
+    "p75": "40.58ms",
+    "p90": "48.23ms",
+    "p95": "56.23ms",
+    "p99": "85.77ms",
+    "p99_9": "891.25ms",
+    "stddev": "33.94ms"
+  },
+  "phases_ms": {
+    "content": {
+      "min_ms": 0.3009,
+      "avg_ms": 1.497091,
+      "max_ms": 26.8034
+    },
+    "dns": {
+      "min_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "tcp": {
+      "min_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "tls": {
+      "min_ms": 0,
+      "avg_ms": 0,
+      "max_ms": 0
+    },
+    "ttfb": {
+      "min_ms": 3.364,
+      "avg_ms": 35.827143,
+      "max_ms": 963.7626
+    }
+  },
+  "connections": {
+    "total_attempts": 96542,
+    "reused": 96542,
+    "new": 0,
+    "reused_pct": 100
+  },
+  "transfer": {
+    "bytes_sent": 1544672,
+    "bytes_read": 1114958022,
+    "total_bytes": 1116502694,
+    "upload_bytes_per_sec": 15446.60072134923,
+    "download_bytes_per_sec": 11149494.123606378,
+    "upload_rate": "15.08 KB/s",
+    "download_rate": "10.63 MB/s",
+    "min_body_bytes": 11559,
+    "avg_body_bytes": 11548,
+    "max_body_bytes": 11559
+  },
+  "availability": {
+    "success_rate_pct": 99.91506287418947,
+    "error_rate_pct": 0.08493712581052805,
+    "count_2xx": 96460,
+    "count_3xx": 0,
+    "count_4xx": 0,
+    "count_5xx": 0
+  },
+  "diagnosis": {
+    "primary_bottleneck": "Server/Backend Bottleneck",
+    "verdict": "TTFB dominates latency while TCP/TLS and Keep-Alive reuse are healthy; optimize backend processing or database queries.",
+    "checks": [
+      "Low error rate: 0.08% (82 failed)",
+      "Keep-Alive reuse healthy: 100.0%",
+      "Server processing (TTFB) accounts for 96.7% of avg latency (35.827ms / 37.041ms)"
+    ]
+  },
+  "analytics": {
+    "tail_ratio_p99_p50": 2.560550472327846,
+    "jitter_cv_pct": 91.6207901748927,
+    "apdex_score": 0.9953317045223244,
+    "apdex_rating": "Excellent",
+    "apdex_target_ms": 100
+  },
+  "histogram": [
+    {
+      "label": "1-5ms",
+      "count": 11,
+      "pct": 0.011394004681900105,
+      "cumul_pct": 0.011394004681900105
+    },
+    {
+      "label": "5-10ms",
+      "count": 121,
+      "pct": 0.12533405150090118,
+      "cumul_pct": 0.13672805618280126
+    },
+    {
+      "label": "10-25ms",
+      "count": 13699,
+      "pct": 14.189679103395413,
+      "cumul_pct": 14.326407159578213
+    },
+    {
+      "label": "25-50ms",
+      "count": 74016,
+      "pct": 76.66715004868348,
+      "cumul_pct": 90.99355720826169
+    },
+    {
+      "label": "50-100ms",
+      "count": 8027,
+      "pct": 8.31451596196474,
+      "cumul_pct": 99.30807317022644
+    },
+    {
+      "label": "100-250ms",
+      "count": 516,
+      "pct": 0.5344824014418595,
+      "cumul_pct": 99.84255557166829
+    },
+    {
+      "label": "250-500ms",
+      "count": 53,
+      "pct": 0.05489838619460961,
+      "cumul_pct": 99.89745395786291
+    },
+    {
+      "label": "500ms-1s",
+      "count": 17,
+      "pct": 0.017608916326572892,
+      "cumul_pct": 99.91506287418947
+    },
+    {
+      "label": "\u003e1s",
+      "count": 82,
+      "pct": 0.08493712581052805,
+      "cumul_pct": 100
+    }
+  ],
+  "status_codes": {
+    "200": 96460
+  },
+  "errors": {
+    "Timeout": 82
+  }
+}

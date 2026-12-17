@@ -1,6 +1,7 @@
 package output
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"math"
@@ -178,6 +179,7 @@ func CompareBaseline(baselinePath string, current *metrics.Summary) (*metrics.Co
 	if err != nil {
 		return nil, fmt.Errorf("failed to read baseline %q: %w", baselinePath, err)
 	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
 	var base JSONReport
 	if err := json.Unmarshal(data, &base); err != nil {

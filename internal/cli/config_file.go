@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -53,6 +54,7 @@ func loadFileConfig(path string) (*FileConfig, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to read config file %q: %w", path, err)
 	}
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 	var fc FileConfig
 	if err := json.Unmarshal(data, &fc); err != nil {
 		return nil, fmt.Errorf("failed to parse config file %q: %w", path, err)

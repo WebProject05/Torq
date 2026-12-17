@@ -1,10 +1,26 @@
-# Torq
+# Torq — Fast Go HTTP Load Testing Tool, API Benchmarking CLI & Interactive TUI
 
 [![Go Report Card](https://goreportcard.com/badge/torq)](https://goreportcard.com/report/torq)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?logo=go)](https://golang.org)
 
-**Torq** is a fast HTTP/HTTPS API load testing tool written in Go. It helps developers and small teams test how fast their APIs are, find bottlenecks, test entire backends from OpenAPI or Postman files, and check performance goals in CI/CD.
+**Torq** is a fast, lightweight **HTTP/HTTPS load testing tool and API benchmarking CLI** written in Go. Built as a modern, developer-friendly alternative to `wrk` and `hey`, Torq helps software engineers and backend teams measure **RPS**, **P50/P95/P99 latency percentiles**, **Apdex scores**, and **automated bottleneck diagnosis**—from either a clean CLI or an **interactive terminal UI (`--tui`)**.
+
+Whether you want to stress-test a single endpoint, import your **OpenAPI / Swagger** or **Postman collection** to test your entire backend, or gate pull requests in **CI/CD** with SLA thresholds, Torq works out of the box with a single Go binary.
+
+---
+
+## Why Torq?
+
+| Feature | Torq | `wrk` | `hey` | `k6` |
+| :--- | :---: | :---: | :---: | :---: |
+| Single Go Binary / Zero Runtime Setup | Yes | Needs Lua | Yes | Yes |
+| Interactive Terminal UI (`--tui`) | Yes | No | No | No |
+| OpenAPI / Swagger & Postman Import | Yes | No | No | Needs converter |
+| Multi-URL Swarm + Per-Endpoint Reports | Yes | Lua script | No | JS script |
+| Automated Bottleneck Diagnosis & Apdex | Yes | No | No | No |
+| Built-in CI/CD SLA Gating (`--thresholds`) | Yes | No | No | Yes |
+| Baseline Regression Diff (`--compare`) | Yes | No | No | Cloud / Custom |
 
 ---
 
@@ -13,8 +29,8 @@
 ### Build from Source (Go 1.23+)
 
 ```bash
-git clone https://github.com/WebProject05/Torq
-cd torq
+git clone https://github.com/WebProject05/Gork
+cd gork
 go build -o torq ./cmd/torq
 ```
 
@@ -24,7 +40,7 @@ Or using `make`:
 make build
 ```
 
-Or with `go install`:
+Or install directly with `go install`:
 
 ```bash
 go install ./cmd/torq
@@ -32,115 +48,112 @@ go install ./cmd/torq
 
 ---
 
-## All Features (In Simple Words)
+## Key Features
 
 ### 1. Interactive Terminal UI (`--tui`)
-Run `torq --tui` to open a full interactive workspace in your terminal—no need to memorize flags.
+Run `torq --tui` to open a full interactive load-testing workspace in your terminal—no need to memorize flags.
 - **4 Organized Tabs**: *Target & HTTP*, *Load & Stages*, *Step-Load & SLA*, and *Profiles & Output*.
-- **Workload Presets (`P`)**: Pick a ready-made test (*Smoke Test*, *Standard Load*, *Traffic Spike*, *Breakpoint Discovery*, or *CI/CD SLA Gate*).
-- **Import cURL (`I`)**: Paste any `curl` command from Chrome DevTools or Postman to fill in the URL, method, headers, and body.
-- **Import OpenAPI / Postman (`O`)**: Load your `openapi.json`, `swagger.json`, or `postman_collection.json` to test all your backend endpoints at once.
-- **Pre-Flight Check (`T`)**: Send 1 quick test request to make sure the URL works before starting a load test.
-- **Live Dashboard**: Watch active connections, current/average RPS, bandwidth, RPS trend sparkline, live percentiles (`P50`, `P95`, `P99`), and `2xx/3xx/4xx/5xx` counts update every 250ms.
-- **Run History & Baseline Pinning (`H`)**: View all runs from your session and pin any run (`Space`/`C`) as a baseline to compare against your next run.
-- **One-Key Exports**: From the Report screen, press `E` for JSON, `M` for Markdown (great for GitHub PRs), `W` for a dark-mode HTML report, or `G` to generate a GitHub Actions CI workflow (`torq-benchmark.yml`).
+- **10 Built-In Presets (`P`)**: *Smoke Test*, *Standard Load*, *High Concurrency Stress*, *Soak Test*, *Smooth Ramp*, *Traffic Spike*, *Breakpoint Discovery*, *CI/CD SLA Gate*, *1k RPS Rate-Paced*, and *Connection Storm*.
+- **Import cURL (`I`)**: Paste any `curl` command from Chrome DevTools or Postman to auto-fill URL, method, headers, and body.
+- **Import OpenAPI / Postman (`O`)**: Load `openapi.json`, `swagger.json`, or `postman_collection.json` to test every endpoint in your backend.
+- **Pre-Flight Check (`T`)**: Send 1 quick test request to verify status code, TLS, and latency before starting a full load test.
+- **Live Dashboard**: Watch active connections, current/average RPS, bandwidth, RPS sparkline, live `P50`/`P95`/`P99`, and `2xx/3xx/4xx/5xx` counts update every 250ms.
+- **Run History & Baseline Pinning (`H`)**: Compare any run in your session against a pinned previous run.
+- **One-Key Exports**: Press `E` for JSON, `M` for GitHub-ready Markdown, `W` for a dark-mode HTML report, or `G` to generate a GitHub Actions CI workflow (`torq-benchmark.yml`).
 
-### 2. Swarm URL Hitter & Backend Spec Testing
-Test a group of URLs or your entire backend concurrently, and get **both** an overall summary and a **separate full report for every endpoint**:
+### 2. Swarm URL Hitter & OpenAPI / Postman Backend Testing
+Test multiple API endpoints concurrently and get **both** an overall summary and a **separate full report for every endpoint**:
 - **`--urls`**: Pass a comma-separated list of URLs.
-- **`--urls-file`**: Pass a text file with one URL per line (`#` comments supported).
-- **`--openapi`**: Load endpoints, methods, and sample JSON bodies from an OpenAPI 3.x or Swagger 2.0 JSON file.
-- **`--postman`**: Load requests, headers, and bodies from a Postman Collection v2.x JSON file.
-- **`--base-url`**: Override the server URL in your spec (useful for testing `http://localhost:3000` or staging).
+- **`--urls-file`**: Pass a file with one URL per line (`#` comments supported).
+- **`--openapi`**: Import endpoints, HTTP methods, path parameter examples, and sample JSON bodies from OpenAPI 3.x / Swagger 2.0 JSON.
+- **`--postman`**: Import requests, headers, and bodies from a Postman Collection v2.x JSON file.
+- **`--base-url`**: Override the server URL in your spec (ideal for `http://localhost:3000` or staging).
 
 ### 3. Automated Bottleneck Diagnosis
-After every test, Torq checks your timing phases and tells you **why** your API is slow:
-- **Server/Backend Bottleneck**: Server processing (TTFB) takes >70% of total time while network & Keep-Alive are healthy.
-- **Network/Handshake Bottleneck**: Slow TCP/TLS setup combined with low Keep-Alive connection reuse (<80%).
+After every benchmark, Torq analyzes your network phases and tells you **why** your API is slow:
+- **Server/Backend Bottleneck**: Server processing (TTFB) takes >70% of total latency while network and Keep-Alive are healthy.
+- **Network/Handshake Bottleneck**: Slow TCP/TLS setup combined with low Keep-Alive reuse (<80%).
 - **DNS Bottleneck**: High DNS lookup time.
-- **Payload/Bandwidth Bottleneck**: Downloading large response bodies takes >40% of total time.
-- **High Error Rate**: Elevated `4xx`/`5xx` responses or network errors.
+- **Payload/Bandwidth Bottleneck**: Downloading large response bodies takes >40% of total latency.
+- **High Error Rate**: Elevated `4xx`/`5xx` responses or transport failures.
 
-### 4. Professional Analytics & Visual Charts
+### 4. SRE Analytics, Latency Histogram & Phase Bars
 Every terminal report includes:
-- **Executive Summary Box**: Shows RPS, P95 latency, availability, download rate, **Apdex Score (`T=100ms`)**, **Tail Skew (`P99/P50`)**, and **Jitter (`StdDev/Avg`)**.
-- **Latency Distribution Histogram**: Visual bars showing how many requests landed in `<1ms`, `1-5ms`, `5-10ms`, etc., with share % and cumulative %.
-- **HTTP Lifecycle Phase Bars**: Breaks down time spent in DNS, TCP, TLS, TTFB, and Content Download with percentage share bars.
+- **Executive Summary Box**: RPS, P95 latency, availability, download rate, **Apdex Score (`T=100ms`)**, **Tail Skew (`P99/P50`)**, and **Jitter (`StdDev/Avg`)**.
+- **Latency Distribution Histogram**: Visual bars for `<1ms`, `1-5ms`, `5-10ms`, etc., with share % and cumulative %.
+- **HTTP Lifecycle Phase Breakdown**: Time spent in DNS, TCP Connect, TLS Handshake, TTFB, and Content Download with share bars.
 
-### 5. CI/CD SLA Thresholds (`--thresholds`)
-Set pass/fail rules for your build pipeline. If any rule fails, Torq prints `[FAIL]` and exits with status code `1`.
+### 5. CI/CD SLA Threshold Gating (`--thresholds`)
+Fail your CI pipeline automatically (exit code `1`) if any performance rule is broken:
 - **Latency metrics**: `p50`, `p75`, `p90`, `p95`, `p99`, `p99.9`, `avg`, `max` (e.g. `p95<150ms`)
 - **Rates (%)**: `error-rate`, `success-rate` (e.g. `error-rate<1.0`, `success-rate>=99.5`)
 - **Throughput**: `rps` (e.g. `rps>1000`)
 - **Operators**: `<`, `<=`, `>`, `>=`
 
-### 6. Baseline Regression Comparison (`--compare`)
-Compare your current test against a previously saved `--json` file to see if RPS, latencies, or error rates improved or got worse.
+### 6. Baseline Regression Diff (`--compare`)
+Compare your current benchmark against a saved `--json` report to catch latency or throughput regressions before merging code.
 
-### 7. Traffic Ramping, Multi-Stage Profiles & Breakpoint Discovery
-- **Ramping (`--ramp-up`, `--ramp-down`)**: Smoothly scale connections up and down so you don't shock your server.
-- **Multi-Stage (`--stages`)**: Define custom load curves like `"5s:1->25, 15s:25, 10s:25->100, 15s:100, 5s:100->10"`.
-- **Breakpoint Testing (`--step-load`)**: Automatically add connections step by step until P95 latency or error rate crosses your limit.
+### 7. Traffic Ramping, Multi-Stage Curves & Breakpoint Discovery
+- **Ramping (`--ramp-up`, `--ramp-down`)**: Smoothly scale connections up and down.
+- **Multi-Stage (`--stages`)**: Custom traffic profiles like `"5s:1->25, 15s:25, 10s:25->100, 5s:100->10"`.
+- **Breakpoint Testing (`--step-load`)**: Automatically step up connections until P95 latency or error rate crosses your limit.
 
 ### 8. Reusable JSON Config Profiles (`--config`)
-Save all your settings in a JSON file (see [torq.example.json](torq.example.json)) and run it with any target URL. Any flag you pass on the command line overrides the file.
-
-### 9. Live Progress Ticker
-When running normal CLI commands (without `--json` or `--tui`), Torq prints a live 500ms status line (`Conns`, `Req`, `RPS`, `Errors`) and clears it cleanly when finished.
+Save all benchmark settings in a JSON file (see [torq.example.json](torq.example.json)) and pass the target URL on the command line.
 
 ---
 
-## Common Commands
+## Common Examples
 
-### 1. Launch Interactive TUI
+### Launch Interactive TUI
 ```bash
 torq --tui
 ```
 
-### 2. Basic Load Test
+### Basic HTTP Benchmark
 ```bash
 torq -c 50 -t 2 -d 10s https://api.example.com/health
 ```
 
-### 3. Test Entire Backend from OpenAPI or Postman
+### Load Test Entire Backend from OpenAPI or Postman
 ```bash
 torq -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
 torq -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
 ```
 
-### 4. Swarm URL Hitter (Multiple URLs Concurrently)
+### Swarm URL Hitter (Multiple Endpoints Concurrently)
 ```bash
 torq -c 12 -d 10s --urls "http://localhost:3000/users, http://localhost:3000/orders, http://localhost:3000/health"
 torq -c 12 -d 10s --urls-file ./endpoints.txt
 ```
 
-### 5. CI/CD SLA Gate + JSON Export
+### CI/CD SLA Check + JSON Export
 ```bash
 torq -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>100" --json -o results.json http://localhost:3000
 ```
 
-### 6. Compare Against a Baseline
+### Compare Against a Saved Baseline
 ```bash
 torq -c 50 -d 20s --compare baseline.json http://localhost:3000
 ```
 
-### 7. Smooth Ramp & Multi-Stage Traffic
+### Smooth Ramp & Multi-Stage Load
 ```bash
 torq -c 50 --ramp-up 5s -d 20s --ramp-down 5s http://localhost:3000
 torq -t 4 -w 3s --stages "5s:1->25, 15s:25, 10s:25->100, 5s:100->10" http://localhost:3000
 ```
 
-### 8. Find Server Breaking Point
+### Find Server Breaking Point
 ```bash
 torq --step-load --step-conns 10 --step-duration 5s --max-latency 250ms --max-error-rate 1.0 http://localhost:3000
 ```
 
-### 9. POST Request with JSON Body
+### POST Request with JSON Body
 ```bash
 torq -c 50 -d 20s -X POST -H "Content-Type: application/json" -b '{"ping":true}' http://localhost:3000/events
 ```
 
-### 10. Use a JSON Config Profile
+### Run from a JSON Config Profile
 ```bash
 torq --config torq.example.json http://localhost:3000
 ```

@@ -246,6 +246,9 @@ func runStepLoad(parentCtx context.Context, cfg *config.Config, client *http.Cli
 	totalDuration := time.Since(startTotal)
 	summary := overallCollector.CalculateSummary(totalDuration)
 	summary.Stages = stageSummaries
+	if breakpoint == nil && parentCtx.Err() == nil {
+		breakpoint = &metrics.BreakpointSummary{Triggered: false}
+	}
 	summary.Breakpoint = breakpoint
 	return summary
 }
