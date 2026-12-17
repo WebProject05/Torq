@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 const (
@@ -244,7 +244,7 @@ func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	}
 
 	// Header box
-	targetLine := fmt.Sprintf("\033[1;36mGORK LIVE\033[0m [\033[33m%s\033[0m]  \033[1m%s\033[0m %s", modeBadge, method, truncateVisible(targetDisplay, totalWidth-34))
+	targetLine := fmt.Sprintf("\033[1;36mTORQ LIVE\033[0m [\033[33m%s\033[0m]  \033[1m%s\033[0m %s", modeBadge, method, truncateVisible(targetDisplay, totalWidth-34))
 	var progressLine string
 	if totalDuration > 0 {
 		pct := (elapsed.Seconds() / totalDuration.Seconds()) * 100.0

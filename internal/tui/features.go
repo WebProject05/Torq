@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"gork/internal/cli"
-	"gork/internal/config"
-	"gork/internal/httpclient"
-	"gork/internal/metrics"
+	"torq/internal/cli"
+	"torq/internal/config"
+	"torq/internal/httpclient"
+	"torq/internal/metrics"
 )
 
 type presetDef struct {
@@ -269,7 +269,7 @@ func (a *tuiApp) renderPresets() {
 
 	b.WriteString("\033[H")
 	b.WriteString("\033[2m╭" + strings.Repeat("─", totalW-2) + "╮\033[0m\033[K\n")
-	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;36mGORK PRESETS\033[0m  \033[2mSelect a workload template to apply\033[0m", totalW-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;36mTORQ PRESETS\033[0m  \033[2mSelect a workload template to apply\033[0m", totalW-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 
 	for i, p := range a.presets {
@@ -353,8 +353,8 @@ func helpGuideLines() []string {
 		"  O                Import OpenAPI/Swagger or Postman JSON to test all endpoints",
 		"  L / S            Load or Save settings from/to Config File",
 		"  H                Open Run History & pin a previous run as Baseline (*)",
-		"  G                Generate a GitHub Actions CI workflow (gork-benchmark.yml)",
-		"  Q / Ctrl+C       Quit Gork",
+		"  G                Generate a GitHub Actions CI workflow (torq-benchmark.yml)",
+		"  Q / Ctrl+C       Quit Torq",
 		"",
 		"\033[1;36m3. LIVE DASHBOARD & REPORT SCREEN\033[0m",
 		"  Q / Esc / Ctrl+C Stop a running benchmark early and still view the full report",
@@ -405,7 +405,7 @@ func (a *tuiApp) renderHelp() {
 	var b strings.Builder
 	b.WriteString("\033[H")
 	b.WriteString("\033[2m╭" + strings.Repeat("─", w-2) + "╮\033[0m\033[K\n")
-	hdr := fmt.Sprintf("\033[1;36mGORK USER GUIDE & SHORTCUTS\033[0m  \033[2m(lines %d-%d of %d · %d%%)\033[0m",
+	hdr := fmt.Sprintf("\033[1;36mTORQ USER GUIDE & SHORTCUTS\033[0m  \033[2m(lines %d-%d of %d · %d%%)\033[0m",
 		a.helpScroll+1, end, len(lines), pct)
 	b.WriteString("\033[2m│\033[0m " + padVisible(hdr, w-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m├" + strings.Repeat("─", w-2) + "┤\033[0m\033[K\n")
@@ -512,9 +512,9 @@ func (a *tuiApp) renderSpecImport() {
 func generateCIWorkflowYAML(cfg *config.Config) string {
 	cmd := buildCLICommand(cfg)
 	if !strings.Contains(cmd, "--json") {
-		cmd += " --json -o gork-results.json"
+		cmd += " --json -o torq-results.json"
 	}
-	return fmt.Sprintf(`name: Gork API Performance Gate
+	return fmt.Sprintf(`name: Torq API Performance Gate
 
 on:
   pull_request:
@@ -531,8 +531,8 @@ jobs:
         with:
           go-version: '1.23'
 
-      - name: Build Gork
-        run: go build -o gork ./cmd/gork
+      - name: Build Torq
+        run: go build -o torq ./cmd/torq
 
       - name: Run SLA Benchmark
         run: ./%s
@@ -541,7 +541,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gork-benchmark-report
-          path: gork-results.json
+          name: torq-benchmark-report
+          path: torq-results.json
 `, cmd)
 }

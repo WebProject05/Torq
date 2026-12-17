@@ -5,8 +5,8 @@ import (
 	"html"
 	"strings"
 
-	"gork/internal/config"
-	"gork/internal/metrics"
+	"torq/internal/config"
+	"torq/internal/metrics"
 )
 
 // PrintMarkdown formats the benchmark summary as a GitHub/PR-ready Markdown report.
@@ -18,7 +18,7 @@ func PrintMarkdown(cfg *config.Config, s *metrics.Summary) string {
 		method = "GET"
 	}
 
-	b.WriteString(fmt.Sprintf("## Gork Benchmark Report — `%s %s`\n\n", method, cfg.URL))
+	b.WriteString(fmt.Sprintf("## Torq Benchmark Report — `%s %s`\n\n", method, cfg.URL))
 	b.WriteString(fmt.Sprintf("- **Config:** `%d` threads · `%d` connections · `%s` duration\n", cfg.Threads, cfg.Connections, cfg.Duration))
 	b.WriteString(fmt.Sprintf("- **Throughput:** `%.2f req/s` (`%d` total, `%d` failed)\n", s.RequestsPerSec, s.TotalRequests, s.Failed))
 	b.WriteString(fmt.Sprintf("- **Availability:** `%.2f%%` success (`%.2f%%` error)\n", s.Availability.SuccessRate, s.Availability.ErrorRate))
@@ -108,7 +108,7 @@ func PrintHTML(cfg *config.Config, s *metrics.Summary) string {
 	}
 
 	var b strings.Builder
-	b.WriteString(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Gork Benchmark Report</title><style>
+	b.WriteString(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Torq Benchmark Report</title><style>
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0d1117;color:#e6edf3;margin:0;padding:32px;line-height:1.5}
 .wrap{max-width:980px;margin:0 auto}
 h1{font-size:22px;margin:0 0 6px;color:#58a6ff}
@@ -126,7 +126,7 @@ th{color:#8b949e;font-weight:600;background:#0d1117}
 h2{font-size:16px;margin:20px 0 10px;color:#e6edf3}
 </style></head><body><div class="wrap">`)
 
-	b.WriteString(fmt.Sprintf(`<h1>Gork Benchmark Report</h1><div class="sub">%s %s · %d threads · %d connections · %s</div>`,
+	b.WriteString(fmt.Sprintf(`<h1>Torq Benchmark Report</h1><div class="sub">%s %s · %d threads · %d connections · %s</div>`,
 		html.EscapeString(method), html.EscapeString(cfg.URL), cfg.Threads, cfg.Connections, html.EscapeString(cfg.Duration.String())))
 
 	availClass := "ok"

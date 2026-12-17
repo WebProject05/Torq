@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gork/internal/config"
-	"gork/internal/metrics"
+	"torq/internal/config"
+	"torq/internal/metrics"
 )
 
 func TestPrintTerminal(t *testing.T) {
@@ -295,14 +295,14 @@ func TestPrintMarkdownAndHTML(t *testing.T) {
 	}
 
 	md := PrintMarkdown(cfg, s)
-	for _, want := range []string{"## Gork Benchmark Report", "### Latency Percentiles", "### Latency Distribution", "Apdex"} {
+	for _, want := range []string{"## Torq Benchmark Report", "### Latency Percentiles", "### Latency Distribution", "Apdex"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("expected %q in Markdown output", want)
 		}
 	}
 
 	htmlDoc := PrintHTML(cfg, s)
-	for _, want := range []string{"<!DOCTYPE html>", "Gork Benchmark Report", "Latency Percentiles", "Latency Distribution"} {
+	for _, want := range []string{"<!DOCTYPE html>", "Torq Benchmark Report", "Latency Percentiles", "Latency Distribution"} {
 		if !strings.Contains(htmlDoc, want) {
 			t.Errorf("expected %q in HTML output", want)
 		}

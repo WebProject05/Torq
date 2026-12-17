@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 func TestValidate(t *testing.T) {

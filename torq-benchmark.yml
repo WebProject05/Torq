@@ -1,4 +1,4 @@
-name: Gork API Performance Gate
+name: Torq API Performance Gate
 
 on:
   pull_request:
@@ -15,15 +15,15 @@ jobs:
         with:
           go-version: '1.23'
 
-      - name: Build Gork
-        run: go build -o gork ./cmd/gork
+      - name: Build Torq
+        run: go build -o torq ./cmd/torq
 
       - name: Run SLA Benchmark
-        run: ./gork -c 50 -d 30s -t 4 -w 2s -r 1000 https://guthib.com --json -o gork-results.json
+        run: ./torq -c 50 -d 30s -t 4 -w 2s -r 1000 https://guthib.com --json -o torq-results.json
 
       - name: Upload Benchmark Results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: gork-benchmark-report
-          path: gork-results.json
+          name: torq-benchmark-report
+          path: torq-results.json

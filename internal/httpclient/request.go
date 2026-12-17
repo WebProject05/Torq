@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 // Builder pre-compiles request metadata for zero-allocation request construction in hot worker loops.

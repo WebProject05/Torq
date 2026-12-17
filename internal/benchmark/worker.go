@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gork/internal/httpclient"
-	"gork/internal/metrics"
+	"torq/internal/httpclient"
+	"torq/internal/metrics"
 )
 
 // runWorker executes requests concurrently and records metrics into a local lock-free collector.

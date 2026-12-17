@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"gork/internal/config"
-	"gork/internal/metrics"
+	"torq/internal/config"
+	"torq/internal/metrics"
 )
 
 type styler struct {
@@ -61,7 +61,7 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 
 	// Executive Summary Banner
 	b.WriteString("\n")
-	b.WriteString(st.dim("╭─ ") + st.cyan("GORK BENCHMARK ANALYTICS") + st.dim(" "+strings.Repeat("─", bannerW-29)+"╮") + "\n")
+	b.WriteString(st.dim("╭─ ") + st.cyan("TORQ BENCHMARK ANALYTICS") + st.dim(" "+strings.Repeat("─", bannerW-29)+"╮") + "\n")
 	b.WriteString(st.dim("│ ") + padTermVisible(fmt.Sprintf("%s %s", st.bold("Running"), fmt.Sprintf("%s test @ %s", cfg.Duration, cfg.URL)), bannerW-4) + st.dim(" │") + "\n")
 
 	meta := fmt.Sprintf("%d thread(s) · %d connection(s) · %s · %s", cfg.Threads, cfg.Connections, method, keepAlive)

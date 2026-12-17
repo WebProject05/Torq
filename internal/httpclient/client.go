@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 // NewClient constructs an optimized http.Client tailored for high-throughput benchmarking.

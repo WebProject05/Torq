@@ -11,12 +11,12 @@ import (
 
 	"golang.org/x/term"
 
-	"gork/internal/benchmark"
-	"gork/internal/cli"
-	"gork/internal/config"
-	"gork/internal/metrics"
-	"gork/internal/output"
-	"gork/internal/version"
+	"torq/internal/benchmark"
+	"torq/internal/cli"
+	"torq/internal/config"
+	"torq/internal/metrics"
+	"torq/internal/output"
+	"torq/internal/version"
 )
 
 type screenMode int
@@ -375,7 +375,7 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 		case 'l', 'L':
 			path := strings.TrimSpace(a.cfg.ConfigFile)
 			if path == "" {
-				path = "gork.example.json"
+				path = "torq.example.json"
 			}
 			if err := cli.LoadConfigInto(path, a.cfg); err != nil {
 				a.setStatus(err.Error(), true)
@@ -385,7 +385,7 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 		case 's', 'S':
 			path := strings.TrimSpace(a.cfg.ConfigFile)
 			if path == "" {
-				path = "gork.config.json"
+				path = "torq.config.json"
 			}
 			if err := cli.SaveConfigFile(path, a.cfg); err != nil {
 				a.setStatus(err.Error(), true)
@@ -605,7 +605,7 @@ func (a *tuiApp) exportReportJSON() {
 	}
 	path := strings.TrimSpace(a.cfg.OutFile)
 	if path == "" {
-		path = fmt.Sprintf("gork-report-%s.json", time.Now().Format("20060102-150405"))
+		path = fmt.Sprintf("torq-report-%s.json", time.Now().Format("20060102-150405"))
 	}
 	jsonStr, err := output.PrintJSON(a.lastSum)
 	if err != nil {
@@ -623,7 +623,7 @@ func (a *tuiApp) exportReportMarkdown() {
 	if a.lastSum == nil {
 		return
 	}
-	path := fmt.Sprintf("gork-report-%s.md", time.Now().Format("20060102-150405"))
+	path := fmt.Sprintf("torq-report-%s.md", time.Now().Format("20060102-150405"))
 	md := output.PrintMarkdown(a.cfg, a.lastSum)
 	if err := os.WriteFile(path, []byte(md), 0644); err != nil {
 		a.setStatus(fmt.Sprintf("Failed to write %s: %v", path, err), true)
@@ -636,7 +636,7 @@ func (a *tuiApp) exportReportHTML() {
 	if a.lastSum == nil {
 		return
 	}
-	path := fmt.Sprintf("gork-report-%s.html", time.Now().Format("20060102-150405"))
+	path := fmt.Sprintf("torq-report-%s.html", time.Now().Format("20060102-150405"))
 	doc := output.PrintHTML(a.cfg, a.lastSum)
 	if err := os.WriteFile(path, []byte(doc), 0644); err != nil {
 		a.setStatus(fmt.Sprintf("Failed to write %s: %v", path, err), true)
@@ -646,7 +646,7 @@ func (a *tuiApp) exportReportHTML() {
 }
 
 func (a *tuiApp) exportCIWorkflow() {
-	path := "gork-benchmark.yml"
+	path := "torq-benchmark.yml"
 	yaml := generateCIWorkflowYAML(a.cfg)
 	if err := os.WriteFile(path, []byte(yaml), 0644); err != nil {
 		a.setStatus(fmt.Sprintf("Failed to write %s: %v", path, err), true)
@@ -736,7 +736,7 @@ func (a *tuiApp) renderSetup() {
 	} else if len(a.cfg.Stages) > 0 {
 		modeBadge = "STAGED"
 	}
-	topTitle := fmt.Sprintf("\033[1;36mGORK\033[0m \033[2mv%s\033[0m   \033[1mMode:\033[0m \033[33m%s\033[0m", version.Version, modeBadge)
+	topTitle := fmt.Sprintf("\033[1;36mTORQ\033[0m \033[2mv%s\033[0m   \033[1mMode:\033[0m \033[33m%s\033[0m", version.Version, modeBadge)
 	if a.cfg.ConfigFile != "" {
 		topTitle += fmt.Sprintf("   \033[1mProfile:\033[0m \033[36m%s\033[0m", a.cfg.ConfigFile)
 	}
@@ -984,7 +984,7 @@ func (a *tuiApp) renderReport() {
 	if len(lines) > 0 {
 		pct = (end * 100) / len(lines)
 	}
-	b.WriteString(fmt.Sprintf("\033[1;36mGORK REPORT\033[0m  \033[2m%s (lines %d-%d of %d · %d%%)\033[0m\033[K\n",
+	b.WriteString(fmt.Sprintf("\033[1;36mTORQ REPORT\033[0m  \033[2m%s (lines %d-%d of %d · %d%%)\033[0m\033[K\n",
 		a.activeReportLabel(), a.scroll+1, end, len(lines), pct))
 	if a.lastSum != nil && len(a.lastSum.SwarmReports) > 0 {
 		var rTabs []string
@@ -1023,7 +1023,7 @@ func (a *tuiApp) renderReport() {
 
 func buildCLICommand(c *config.Config) string {
 	var parts []string
-	parts = append(parts, "gork")
+	parts = append(parts, "torq")
 	if c.ConfigFile != "" {
 		parts = append(parts, fmt.Sprintf("--config %q", c.ConfigFile))
 	}

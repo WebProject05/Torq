@@ -14,9 +14,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gork/internal/config"
-	"gork/internal/httpclient"
-	"gork/internal/metrics"
+	"torq/internal/config"
+	"torq/internal/httpclient"
+	"torq/internal/metrics"
 )
 
 // Run executes the benchmark with default background context and returns collected metrics.

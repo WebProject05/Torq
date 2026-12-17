@@ -1,4 +1,4 @@
-module gork
+module torq
 
 go 1.23.4
 

@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 func TestBuilderHeadersAndHost(t *testing.T) {

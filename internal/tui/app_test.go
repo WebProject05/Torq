@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gork/internal/config"
-	"gork/internal/metrics"
+	"torq/internal/config"
+	"torq/internal/metrics"
 )
 
 func TestSetupNavigationTabsAndEditing(t *testing.T) {
@@ -53,7 +53,7 @@ func TestSetupNavigationTabsAndEditing(t *testing.T) {
 	// Render setup frame and verify tabs, CLI preview, and URL
 	app.renderSetup()
 	rendered := out.String()
-	for _, want := range []string{"GORK", "Target & HTTP", "Load & Stages", "Step-Load & SLA", "Profiles & Output", "CLI:", "gork -c 10 -d 10s -t 2 http://localhost:3000"} {
+	for _, want := range []string{"TORQ", "Target & HTTP", "Load & Stages", "Step-Load & SLA", "Profiles & Output", "CLI:", "torq -c 10 -d 10s -t 2 http://localhost:3000"} {
 		if !strings.Contains(rendered, want) {
 			t.Errorf("expected %q in rendered setup screen", want)
 		}
@@ -156,7 +156,7 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 
 	// GitHub Actions CI workflow generator
 	yaml := generateCIWorkflowYAML(cfg)
-	for _, want := range []string{"Gork API Performance Gate", "actions/setup-go@v5", "--json -o gork-results.json"} {
+	for _, want := range []string{"Torq API Performance Gate", "actions/setup-go@v5", "--json -o torq-results.json"} {
 		if !strings.Contains(yaml, want) {
 			t.Errorf("expected %q in generated CI workflow", want)
 		}
@@ -171,7 +171,7 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 	out.Reset()
 	app.renderHelp()
 	helpOut := out.String()
-	for _, want := range []string{"GORK USER GUIDE & SHORTCUTS", "GETTING STARTED", "SETUP SCREEN SHORTCUTS"} {
+	for _, want := range []string{"TORQ USER GUIDE & SHORTCUTS", "GETTING STARTED", "SETUP SCREEN SHORTCUTS"} {
 		if !strings.Contains(helpOut, want) {
 			t.Errorf("expected %q in help guide", want)
 		}

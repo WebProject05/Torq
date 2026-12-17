@@ -28,7 +28,7 @@ type ThresholdRule struct {
 	IsDuration bool          `json:"is_duration"`
 }
 
-// Config holds all runtime configuration settings for Gork.
+// Config holds all runtime configuration settings for Torq.
 type Config struct {
 	// Concurrency & System
 	Threads     int // Number of OS threads / scheduler parallelism

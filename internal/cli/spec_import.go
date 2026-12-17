@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 var pathParamRe = regexp.MustCompile(`\{([^}]+)\}`)

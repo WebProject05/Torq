@@ -3,12 +3,12 @@ package cli
 import (
 	"testing"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 func TestParseCurl(t *testing.T) {
 	t.Run("POST with headers body and insecure", func(t *testing.T) {
-		cmd := `curl -k -H "Content-Type: application/json" -H 'Authorization: Bearer tok123' --data-raw '{"name":"gork"}' https://api.example.com/v1/items`
+		cmd := `curl -k -H "Content-Type: application/json" -H 'Authorization: Bearer tok123' --data-raw '{"name":"torq"}' https://api.example.com/v1/items`
 		spec, err := ParseCurl(cmd)
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
@@ -22,7 +22,7 @@ func TestParseCurl(t *testing.T) {
 		if len(spec.Headers) != 2 {
 			t.Errorf("expected 2 headers, got %d", len(spec.Headers))
 		}
-		if spec.Body != `{"name":"gork"}` {
+		if spec.Body != `{"name":"torq"}` {
 			t.Errorf("expected JSON body, got %s", spec.Body)
 		}
 		if !spec.Insecure {

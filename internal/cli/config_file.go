@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 // FileConfig represents a JSON benchmark configuration profile where all fields are optional.

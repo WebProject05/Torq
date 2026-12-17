@@ -1,6 +1,6 @@
-# Gork CLI Flags Reference & Usage Guide
+# Torq CLI Flags Reference & Usage Guide
 
-This document provides a comprehensive, exhaustive reference for all command-line interface (CLI) flags, options, syntax rules, and real-world usage patterns supported by **Gork**.
+This document provides a comprehensive, exhaustive reference for all command-line interface (CLI) flags, options, syntax rules, and real-world usage patterns supported by **Torq**.
 
 ---
 
@@ -24,7 +24,7 @@ This document provides a comprehensive, exhaustive reference for all command-lin
 ## 📌 Synopsis
 
 ```text
-gork [options] <url>
+torq [options] <url>
 ```
 
 - Target `<url>` is passed as the final positional argument.
@@ -85,7 +85,7 @@ gork [options] <url>
 - **Description**: Sets the maximum number of concurrent HTTP connections maintained against the target server.
 - **Example**:
   ```bash
-  gork -c 100 https://api.example.com
+  torq -c 100 https://api.example.com
   ```
 
 #### `-t, --threads <int>`
@@ -93,7 +93,7 @@ gork [options] <url>
 - **Description**: Number of worker dispatchers across which connections are divided. Connections are evenly partitioned among threads.
 - **Example**:
   ```bash
-  gork -c 200 -t 4 https://api.example.com
+  torq -c 200 -t 4 https://api.example.com
   ```
 
 #### `-d, --duration <duration>`
@@ -102,7 +102,7 @@ gork [options] <url>
 - **Description**: Total duration of the benchmark. When stages or ramping are configured, duration is automatically computed from the stage definitions.
 - **Example**:
   ```bash
-  gork -c 50 -d 45s https://api.example.com
+  torq -c 50 -d 45s https://api.example.com
   ```
 
 #### `-w, --warmup <duration>`
@@ -110,7 +110,7 @@ gork [options] <url>
 - **Description**: Runs an initial unrecorded benchmark phase for the specified duration. Allows JIT compilers, database connection pools, and TLS sessions to initialize so cold-start anomalies do not skew your benchmark metrics.
 - **Example**:
   ```bash
-  gork -c 50 -w 5s -d 30s https://api.example.com
+  torq -c 50 -w 5s -d 30s https://api.example.com
   ```
 
 #### `-r, --rate <int>`
@@ -119,7 +119,7 @@ gork [options] <url>
 - **Example**:
   ```bash
   # Limit throughput to exactly 2,500 requests/sec
-  gork -c 50 -r 2500 -d 1m https://api.example.com
+  torq -c 50 -r 2500 -d 1m https://api.example.com
   ```
 
 #### `--cpus <int>`
@@ -127,7 +127,7 @@ gork [options] <url>
 - **Description**: Overrides Go's runtime OS thread allocation (`GOMAXPROCS`). Useful for benchmarking how software scales across specific core counts.
 - **Example**:
   ```bash
-  gork --cpus 4 -c 100 -d 30s https://api.example.com
+  torq --cpus 4 -c 100 -d 30s https://api.example.com
   ```
 
 ---
@@ -140,7 +140,7 @@ gork [options] <url>
 - **Example**:
   ```bash
   # 5s ramp (1->50), 20s sustained at 50 conns
-  gork -c 50 --ramp-up 5s -d 20s https://api.example.com
+  torq -c 50 --ramp-up 5s -d 20s https://api.example.com
   ```
 
 #### `--ramp-down <duration>`
@@ -149,14 +149,14 @@ gork [options] <url>
 - **Example**:
   ```bash
   # 20s sustained at 50 conns, followed by 5s ramp-down (50->1)
-  gork -c 50 -d 20s --ramp-down 5s https://api.example.com
+  torq -c 50 -d 20s --ramp-down 5s https://api.example.com
   ```
 
 #### Combined `--ramp-up` + `-d` + `--ramp-down`
 - Automatically generates a 3-stage load curve (Ramp Up $\to$ Sustained $\to$ Ramp Down).
 - **Example**:
   ```bash
-  gork -c 100 --ramp-up 10s -d 30s --ramp-down 10s https://api.example.com
+  torq -c 100 --ramp-up 10s -d 30s --ramp-down 10s https://api.example.com
   ```
 
 #### `--stages <spec>`
@@ -171,7 +171,7 @@ gork [options] <url>
   - Full profile: `"10s:10->50, 30s:50, 20s:50->150, 1m:150, 10s:150->0"`
 - **Example**:
   ```bash
-  gork --stages "10s:5->25, 20s:25, 10s:25->100, 30s:100, 10s:100->0" https://api.example.com
+  torq --stages "10s:5->25, 20s:25, 10s:25->100, 30s:100, 10s:100->0" https://api.example.com
   ```
 
 ---
@@ -180,10 +180,10 @@ gork [options] <url>
 
 #### `--step-load`
 - **Default**: `false`
-- **Description**: Switches Gork into automated saturation discovery mode. Instead of running a fixed-duration test, Gork continuously increases concurrency step-by-step until the server breaks (threshold tripped) or the safety ceiling is reached.
+- **Description**: Switches Torq into automated saturation discovery mode. Instead of running a fixed-duration test, Torq continuously increases concurrency step-by-step until the server breaks (threshold tripped) or the safety ceiling is reached.
 - **Example**:
   ```bash
-  gork --step-load https://api.example.com
+  torq --step-load https://api.example.com
   ```
 
 #### `--step-conns <int>`
@@ -191,7 +191,7 @@ gork [options] <url>
 - **Description**: Number of connections added at each step.
 - **Example**:
   ```bash
-  gork --step-load --step-conns 25 https://api.example.com
+  torq --step-load --step-conns 25 https://api.example.com
   ```
 
 #### `--step-duration <duration>`
@@ -199,7 +199,7 @@ gork [options] <url>
 - **Description**: Time held at each concurrency step before evaluating performance and escalating.
 - **Example**:
   ```bash
-  gork --step-load --step-duration 10s https://api.example.com
+  torq --step-load --step-duration 10s https://api.example.com
   ```
 
 #### `--max-latency <duration>`
@@ -208,7 +208,7 @@ gork [options] <url>
 - **Example**:
   ```bash
   # Break when P95 latency crosses 150ms
-  gork --step-load --max-latency 150ms https://api.example.com
+  torq --step-load --max-latency 150ms https://api.example.com
   ```
 
 #### `--max-error-rate <float>`
@@ -217,7 +217,7 @@ gork [options] <url>
 - **Example**:
   ```bash
   # Break when failure rate exceeds 2.5%
-  gork --step-load --max-error-rate 2.5 https://api.example.com
+  torq --step-load --max-error-rate 2.5 https://api.example.com
   ```
 
 #### `--max-conns <int>`
@@ -225,7 +225,7 @@ gork [options] <url>
 - **Description**: Upper safety ceiling for concurrency during step-load testing to prevent overloading test harness infrastructure.
 - **Example**:
   ```bash
-  gork --step-load --max-conns 500 https://api.example.com
+  torq --step-load --max-conns 500 https://api.example.com
   ```
 
 ---
@@ -237,8 +237,8 @@ gork [options] <url>
 - **Description**: Imports every endpoint (URL, HTTP method, headers, and sample JSON body) from an OpenAPI 3.x / Swagger 2.0 JSON spec or a Postman Collection v2.x JSON file and tests them concurrently in Swarm mode, generating a separate full report for each endpoint.
 - **Example**:
   ```bash
-  gork -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
-  gork -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
+  torq -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
+  torq -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
   ```
 
 #### `--base-url <url>`
@@ -251,7 +251,7 @@ gork [options] <url>
 - **Description**: HTTP request method. Automatically converted to uppercase.
 - **Example**:
   ```bash
-  gork -X POST -b '{"name":"test"}' https://api.example.com/items
+  torq -X POST -b '{"name":"test"}' https://api.example.com/items
   ```
 
 #### `-H, --header <string>`
@@ -262,9 +262,9 @@ gork [options] <url>
   - Setting `-H 'Host: custom.domain.com'` automatically overrides the HTTP `Host` request header without modifying the target dial address.
 - **Example**:
   ```bash
-  gork -H "Content-Type: application/json" \
+  torq -H "Content-Type: application/json" \
        -H "Authorization: Bearer token-12345" \
-       -H "X-Trace-ID: gork-perf-test" \
+       -H "X-Trace-ID: torq-perf-test" \
        https://api.example.com
   ```
 
@@ -273,7 +273,7 @@ gork [options] <url>
 - **Description**: Inline string payload for requests (`POST`, `PUT`, `PATCH`). Mutually exclusive with `--body-file`.
 - **Example**:
   ```bash
-  gork -X POST -H "Content-Type: application/json" -b '{"ping":true}' https://api.example.com/ping
+  torq -X POST -H "Content-Type: application/json" -b '{"ping":true}' https://api.example.com/ping
   ```
 
 #### `--body-file <path>`
@@ -281,7 +281,7 @@ gork [options] <url>
 - **Description**: Reads request payload from an external file on disk. Mutually exclusive with `-b`/`--body`.
 - **Example**:
   ```bash
-  gork -X POST -H "Content-Type: application/json" --body-file ./payload.json https://api.example.com/data
+  torq -X POST -H "Content-Type: application/json" --body-file ./payload.json https://api.example.com/data
   ```
 
 #### `--timeout <duration>`
@@ -289,7 +289,7 @@ gork [options] <url>
 - **Description**: Maximum timeout for a single HTTP round trip (dial + TLS + send + TTFB + body download).
 - **Example**:
   ```bash
-  gork --timeout 2s https://api.example.com
+  torq --timeout 2s https://api.example.com
   ```
 
 #### `-k, --insecure`
@@ -297,7 +297,7 @@ gork [options] <url>
 - **Description**: Skips TLS certificate verification (`InsecureSkipVerify: true`). Essential when testing local microservices, staging environments, or self-signed internal certificates.
 - **Example**:
   ```bash
-  gork -k https://localhost:8443/api
+  torq -k https://localhost:8443/api
   ```
 
 #### `--no-keepalive`
@@ -305,7 +305,7 @@ gork [options] <url>
 - **Description**: Disables HTTP Keep-Alive connection pooling (`DisableKeepAlives: true`). Forces a fresh TCP handshake and TLS negotiation for every individual request. Useful for testing edge gateways under connection storms.
 - **Example**:
   ```bash
-  gork --no-keepalive -c 20 -d 10s https://api.example.com
+  torq --no-keepalive -c 20 -d 10s https://api.example.com
   ```
 
 ---
@@ -317,16 +317,16 @@ gork [options] <url>
 - **Description**: Loads benchmark options from a JSON file. Any CLI flag or positional `<url>` passed on the command line overrides the file value.
 - **Example**:
   ```bash
-  gork --config bench.json https://api.example.com
+  torq --config bench.json https://api.example.com
   ```
 
 #### `--tui`
 - **Default**: `false`
-- **Description**: Launches the interactive TUI workspace where you can edit the target URL, HTTP method, connections, duration, stages, and thresholds, load/save JSON config profiles (`L`/`S`), run the live 2×2 dashboard, and inspect the scrollable final report. Can be run standalone (`gork --tui`) without passing a URL on the command line.
+- **Description**: Launches the interactive TUI workspace where you can edit the target URL, HTTP method, connections, duration, stages, and thresholds, load/save JSON config profiles (`L`/`S`), run the live 2×2 dashboard, and inspect the scrollable final report. Can be run standalone (`torq --tui`) without passing a URL on the command line.
 - **Example**:
   ```bash
-  gork --tui
-  gork --tui --config gork.example.json https://api.example.com
+  torq --tui
+  torq --tui --config torq.example.json https://api.example.com
   ```
 
 #### `--compare <path>`
@@ -334,7 +334,7 @@ gork [options] <url>
 - **Description**: Compares the current run against a previously saved `--json` report and prints deltas for RPS, Avg/P50/P95/P99 latency, and error rate.
 - **Example**:
   ```bash
-  gork -c 50 -d 20s --compare baseline.json https://api.example.com
+  torq -c 50 -d 20s --compare baseline.json https://api.example.com
   ```
 
 #### `--json`
@@ -342,7 +342,7 @@ gork [options] <url>
 - **Description**: Emits benchmark results in structured JSON format with floating-point millisecond precision instead of the human-readable terminal table. Also disables the live terminal progress ticker. Ideal for CI/CD assertions and Grafana/Datadog metric ingestion.
 - **Example**:
   ```bash
-  gork -c 50 -d 10s --json https://api.example.com
+  torq -c 50 -d 10s --json https://api.example.com
   ```
 
 #### `-o, --out <path>`
@@ -350,12 +350,12 @@ gork [options] <url>
 - **Description**: Saves the benchmark report directly to a file on disk.
 - **Example**:
   ```bash
-  gork -c 50 -d 30s --json -o ./reports/benchmark.json https://api.example.com
+  torq -c 50 -d 30s --json -o ./reports/benchmark.json https://api.example.com
   ```
 
 #### `--thresholds <rules>`
 - **Default**: `""`
-- **Description**: Defines comma-separated CI/CD SLA pass/fail rules evaluated after the benchmark finishes. If any rule fails, Gork prints the results and exits with status code `1`.
+- **Description**: Defines comma-separated CI/CD SLA pass/fail rules evaluated after the benchmark finishes. If any rule fails, Torq prints the results and exits with status code `1`.
 - **Supported Metrics**:
   - Latency durations: `p50`, `p75`, `p90`, `p95`, `p99`, `p99.9`, `avg`, `max` (e.g., `150ms`, `1s`)
   - Percentage rates: `error-rate`, `success-rate` (e.g., `1.0`, `99.5`)
@@ -363,7 +363,7 @@ gork [options] <url>
 - **Supported Operators**: `<`, `<=`, `>`, `>=`
 - **Example**:
   ```bash
-  gork -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>1000" https://api.example.com
+  torq -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>1000" https://api.example.com
   ```
 
 ---
@@ -371,17 +371,17 @@ gork [options] <url>
 ### 6. Informational Flags
 
 #### `-v, --version`
-- **Description**: Prints the Gork binary version and exits.
+- **Description**: Prints the Torq binary version and exits.
 - **Example**:
   ```bash
-  gork -v
+  torq -v
   ```
 
 #### `-h, --help`
 - **Description**: Displays the CLI usage guide and options summary.
 - **Example**:
   ```bash
-  gork --help
+  torq --help
   ```
 
 ---
@@ -401,36 +401,36 @@ gork [options] <url>
 
 ### 1. Rapid API Health Check
 ```bash
-gork -c 10 -t 2 -d 5s https://api.example.com/healthz
+torq -c 10 -t 2 -d 5s https://api.example.com/healthz
 ```
 
 ### 2. High-Concurrency Stress Test
 ```bash
-gork -c 500 -t 8 -d 1m https://api.example.com/catalog
+torq -c 500 -t 8 -d 1m https://api.example.com/catalog
 ```
 
 ### 3. Rate-Paced Load Test (Fixed QPS)
 Test how latencies behave under a steady 5,000 req/sec load:
 ```bash
-gork -c 100 -r 5000 -d 2m -w 5s https://api.example.com/search
+torq -c 100 -r 5000 -d 2m -w 5s https://api.example.com/search
 ```
 
 ### 4. Smooth Concurrency Ramping (Soak Test)
 Ramp from 1 to 100 connections over 15 seconds, hold for 1 minute, and ramp down over 10 seconds:
 ```bash
-gork -c 100 --ramp-up 15s -d 1m --ramp-down 10s https://api.example.com/checkout
+torq -c 100 --ramp-up 15s -d 1m --ramp-down 10s https://api.example.com/checkout
 ```
 
 ### 5. Custom Multi-Stage Traffic Curve
 Simulate morning traffic surge, lunchtime peak, and evening taper:
 ```bash
-gork --stages "30s:10->50, 1m:50, 30s:50->200, 2m:200, 30s:200->20" https://api.example.com
+torq --stages "30s:10->50, 1m:50, 30s:50->200, 2m:200, 30s:200->20" https://api.example.com
 ```
 
 ### 6. Automated Breakpoint Discovery
 Find the exact concurrency where the service exceeds 250ms latency or 1% error rate:
 ```bash
-gork --step-load \
+torq --step-load \
      --step-conns 20 \
      --step-duration 5s \
      --max-latency 250ms \
@@ -441,7 +441,7 @@ gork --step-load \
 
 ### 7. POST API with External JSON Payload & Bearer Authentication
 ```bash
-gork -X POST \
+torq -X POST \
      -H "Content-Type: application/json" \
      -H "Authorization: Bearer s3cr3t-t0k3n" \
      --body-file ./requests/create_user.json \
@@ -451,20 +451,20 @@ gork -X POST \
 
 ### 8. Testing Local TLS Services with Self-Signed Certificates
 ```bash
-gork -k -c 25 -d 15s https://localhost:8443/api/v1/ping
+torq -k -c 25 -d 15s https://localhost:8443/api/v1/ping
 ```
 
 ### 9. CI/CD Automated Regression Test
 Run benchmark, output JSON to file, and fail the CI pipeline if SLA thresholds are breached:
 ```bash
-gork -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>1000" --json -o ./benchmark-result.json https://staging-api.example.com
+torq -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>1000" --json -o ./benchmark-result.json https://staging-api.example.com
 ```
 
 ---
 
 ## ⚠️ Validation Rules & Mutual Exclusions
 
-Gork enforces strict configuration validation before initiating network requests:
+Torq enforces strict configuration validation before initiating network requests:
 
 1. **Payload Mutual Exclusivity**: You cannot specify both `-b`/`--body` and `--body-file`. Doing so produces an immediate error:
    ```text

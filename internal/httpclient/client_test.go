@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 func TestNewClient(t *testing.T) {

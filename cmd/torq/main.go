@@ -9,11 +9,11 @@ import (
 	"os/signal"
 	"syscall"
 
-	"gork/internal/benchmark"
-	"gork/internal/cli"
-	"gork/internal/metrics"
-	"gork/internal/output"
-	"gork/internal/tui"
+	"torq/internal/benchmark"
+	"torq/internal/cli"
+	"torq/internal/metrics"
+	"torq/internal/output"
+	"torq/internal/tui"
 )
 
 func main() {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 // CurlSpec holds HTTP request parameters extracted from a cURL command.

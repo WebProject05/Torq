@@ -1,10 +1,10 @@
-# Gork
+# Torq
 
-[![Go Report Card](https://goreportcard.com/badge/gork)](https://goreportcard.com/report/gork)
+[![Go Report Card](https://goreportcard.com/badge/torq)](https://goreportcard.com/report/torq)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go Version](https://img.shields.io/badge/Go-1.23+-00ADD8?logo=go)](https://golang.org)
 
-**Gork** is a fast HTTP/HTTPS API load testing tool written in Go. It helps developers and small teams test how fast their APIs are, find bottlenecks, test entire backends from OpenAPI or Postman files, and check performance goals in CI/CD.
+**Torq** is a fast HTTP/HTTPS API load testing tool written in Go. It helps developers and small teams test how fast their APIs are, find bottlenecks, test entire backends from OpenAPI or Postman files, and check performance goals in CI/CD.
 
 ---
 
@@ -13,9 +13,9 @@
 ### Build from Source (Go 1.23+)
 
 ```bash
-git clone https://github.com/WebProject05/Gork
-cd gork
-go build -o gork ./cmd/gork
+git clone https://github.com/WebProject05/Torq
+cd torq
+go build -o torq ./cmd/torq
 ```
 
 Or using `make`:
@@ -27,7 +27,7 @@ make build
 Or with `go install`:
 
 ```bash
-go install ./cmd/gork
+go install ./cmd/torq
 ```
 
 ---
@@ -35,7 +35,7 @@ go install ./cmd/gork
 ## All Features (In Simple Words)
 
 ### 1. Interactive Terminal UI (`--tui`)
-Run `gork --tui` to open a full interactive workspace in your terminal—no need to memorize flags.
+Run `torq --tui` to open a full interactive workspace in your terminal—no need to memorize flags.
 - **4 Organized Tabs**: *Target & HTTP*, *Load & Stages*, *Step-Load & SLA*, and *Profiles & Output*.
 - **Workload Presets (`P`)**: Pick a ready-made test (*Smoke Test*, *Standard Load*, *Traffic Spike*, *Breakpoint Discovery*, or *CI/CD SLA Gate*).
 - **Import cURL (`I`)**: Paste any `curl` command from Chrome DevTools or Postman to fill in the URL, method, headers, and body.
@@ -43,7 +43,7 @@ Run `gork --tui` to open a full interactive workspace in your terminal—no need
 - **Pre-Flight Check (`T`)**: Send 1 quick test request to make sure the URL works before starting a load test.
 - **Live Dashboard**: Watch active connections, current/average RPS, bandwidth, RPS trend sparkline, live percentiles (`P50`, `P95`, `P99`), and `2xx/3xx/4xx/5xx` counts update every 250ms.
 - **Run History & Baseline Pinning (`H`)**: View all runs from your session and pin any run (`Space`/`C`) as a baseline to compare against your next run.
-- **One-Key Exports**: From the Report screen, press `E` for JSON, `M` for Markdown (great for GitHub PRs), `W` for a dark-mode HTML report, or `G` to generate a GitHub Actions CI workflow (`gork-benchmark.yml`).
+- **One-Key Exports**: From the Report screen, press `E` for JSON, `M` for Markdown (great for GitHub PRs), `W` for a dark-mode HTML report, or `G` to generate a GitHub Actions CI workflow (`torq-benchmark.yml`).
 
 ### 2. Swarm URL Hitter & Backend Spec Testing
 Test a group of URLs or your entire backend concurrently, and get **both** an overall summary and a **separate full report for every endpoint**:
@@ -54,7 +54,7 @@ Test a group of URLs or your entire backend concurrently, and get **both** an ov
 - **`--base-url`**: Override the server URL in your spec (useful for testing `http://localhost:3000` or staging).
 
 ### 3. Automated Bottleneck Diagnosis
-After every test, Gork checks your timing phases and tells you **why** your API is slow:
+After every test, Torq checks your timing phases and tells you **why** your API is slow:
 - **Server/Backend Bottleneck**: Server processing (TTFB) takes >70% of total time while network & Keep-Alive are healthy.
 - **Network/Handshake Bottleneck**: Slow TCP/TLS setup combined with low Keep-Alive connection reuse (<80%).
 - **DNS Bottleneck**: High DNS lookup time.
@@ -68,7 +68,7 @@ Every terminal report includes:
 - **HTTP Lifecycle Phase Bars**: Breaks down time spent in DNS, TCP, TLS, TTFB, and Content Download with percentage share bars.
 
 ### 5. CI/CD SLA Thresholds (`--thresholds`)
-Set pass/fail rules for your build pipeline. If any rule fails, Gork prints `[FAIL]` and exits with status code `1`.
+Set pass/fail rules for your build pipeline. If any rule fails, Torq prints `[FAIL]` and exits with status code `1`.
 - **Latency metrics**: `p50`, `p75`, `p90`, `p95`, `p99`, `p99.9`, `avg`, `max` (e.g. `p95<150ms`)
 - **Rates (%)**: `error-rate`, `success-rate` (e.g. `error-rate<1.0`, `success-rate>=99.5`)
 - **Throughput**: `rps` (e.g. `rps>1000`)
@@ -83,10 +83,10 @@ Compare your current test against a previously saved `--json` file to see if RPS
 - **Breakpoint Testing (`--step-load`)**: Automatically add connections step by step until P95 latency or error rate crosses your limit.
 
 ### 8. Reusable JSON Config Profiles (`--config`)
-Save all your settings in a JSON file (see [gork.example.json](gork.example.json)) and run it with any target URL. Any flag you pass on the command line overrides the file.
+Save all your settings in a JSON file (see [torq.example.json](torq.example.json)) and run it with any target URL. Any flag you pass on the command line overrides the file.
 
 ### 9. Live Progress Ticker
-When running normal CLI commands (without `--json` or `--tui`), Gork prints a live 500ms status line (`Conns`, `Req`, `RPS`, `Errors`) and clears it cleanly when finished.
+When running normal CLI commands (without `--json` or `--tui`), Torq prints a live 500ms status line (`Conns`, `Req`, `RPS`, `Errors`) and clears it cleanly when finished.
 
 ---
 
@@ -94,55 +94,55 @@ When running normal CLI commands (without `--json` or `--tui`), Gork prints a li
 
 ### 1. Launch Interactive TUI
 ```bash
-gork --tui
+torq --tui
 ```
 
 ### 2. Basic Load Test
 ```bash
-gork -c 50 -t 2 -d 10s https://api.example.com/health
+torq -c 50 -t 2 -d 10s https://api.example.com/health
 ```
 
 ### 3. Test Entire Backend from OpenAPI or Postman
 ```bash
-gork -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
-gork -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
+torq -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
+torq -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
 ```
 
 ### 4. Swarm URL Hitter (Multiple URLs Concurrently)
 ```bash
-gork -c 12 -d 10s --urls "http://localhost:3000/users, http://localhost:3000/orders, http://localhost:3000/health"
-gork -c 12 -d 10s --urls-file ./endpoints.txt
+torq -c 12 -d 10s --urls "http://localhost:3000/users, http://localhost:3000/orders, http://localhost:3000/health"
+torq -c 12 -d 10s --urls-file ./endpoints.txt
 ```
 
 ### 5. CI/CD SLA Gate + JSON Export
 ```bash
-gork -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>100" --json -o results.json http://localhost:3000
+torq -c 50 -d 20s --thresholds "p95<150ms, error-rate<1.0, rps>100" --json -o results.json http://localhost:3000
 ```
 
 ### 6. Compare Against a Baseline
 ```bash
-gork -c 50 -d 20s --compare baseline.json http://localhost:3000
+torq -c 50 -d 20s --compare baseline.json http://localhost:3000
 ```
 
 ### 7. Smooth Ramp & Multi-Stage Traffic
 ```bash
-gork -c 50 --ramp-up 5s -d 20s --ramp-down 5s http://localhost:3000
-gork -t 4 -w 3s --stages "5s:1->25, 15s:25, 10s:25->100, 5s:100->10" http://localhost:3000
+torq -c 50 --ramp-up 5s -d 20s --ramp-down 5s http://localhost:3000
+torq -t 4 -w 3s --stages "5s:1->25, 15s:25, 10s:25->100, 5s:100->10" http://localhost:3000
 ```
 
 ### 8. Find Server Breaking Point
 ```bash
-gork --step-load --step-conns 10 --step-duration 5s --max-latency 250ms --max-error-rate 1.0 http://localhost:3000
+torq --step-load --step-conns 10 --step-duration 5s --max-latency 250ms --max-error-rate 1.0 http://localhost:3000
 ```
 
 ### 9. POST Request with JSON Body
 ```bash
-gork -c 50 -d 20s -X POST -H "Content-Type: application/json" -b '{"ping":true}' http://localhost:3000/events
+torq -c 50 -d 20s -X POST -H "Content-Type: application/json" -b '{"ping":true}' http://localhost:3000/events
 ```
 
 ### 10. Use a JSON Config Profile
 ```bash
-gork --config gork.example.json http://localhost:3000
+torq --config torq.example.json http://localhost:3000
 ```
 
 ---
@@ -150,7 +150,7 @@ gork --config gork.example.json http://localhost:3000
 ## CLI Flags Reference
 
 ```text
-gork [options] <url>
+torq [options] <url>
 ```
 
 | Flag | Short | Default | Description |

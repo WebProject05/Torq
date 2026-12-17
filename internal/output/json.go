@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"gork/internal/metrics"
+	"torq/internal/metrics"
 )
 
 // JSONPhaseDetails holds timing for an HTTP lifecycle phase in milliseconds.

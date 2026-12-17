@@ -1,9 +1,9 @@
 .PHONY: build run test clean
 
-BINARY_NAME=gork
+BINARY_NAME=torq
 
 build:
-	go build -o $(BINARY_NAME) cmd/gork/main.go
+	go build -o $(BINARY_NAME) cmd/torq/main.go
 
 test:
 	go test -v ./internal/...

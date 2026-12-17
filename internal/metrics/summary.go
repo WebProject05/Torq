@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 // LatencySummary contains statistical distributions of request latencies.

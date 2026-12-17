@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 func TestBenchmarkRunAgainstMockServer(t *testing.T) {
@@ -199,7 +199,7 @@ func TestRenderTUIFrame(t *testing.T) {
 	}
 
 	frame := RenderTUIFrame(cfg, p, 5*time.Second, 10*time.Second, 500.0, []float64{100, 300, 500})
-	for _, want := range []string{"GORK LIVE", "http://localhost:3000/api", "Active Conns:", "Throughput & Load", "RPS Trend", "Latency", "Responses & Errors", "╭─", "╰─"} {
+	for _, want := range []string{"TORQ LIVE", "http://localhost:3000/api", "Active Conns:", "Throughput & Load", "RPS Trend", "Latency", "Responses & Errors", "╭─", "╰─"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("expected %q in TUI frame, got:\n%s", want, frame)
 		}

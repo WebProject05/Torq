@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"gork/internal/config"
-	"gork/internal/version"
+	"torq/internal/config"
+	"torq/internal/version"
 )
 
 type stringSlice []string
@@ -36,7 +36,7 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (*config.Config, error) 
 	var bodyFile, inlineBody, stagesRaw string
 	var showVersion, showHelp bool
 
-	fs := flag.NewFlagSet("gork", flag.ContinueOnError)
+	fs := flag.NewFlagSet("torq", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
 	// Short & Long Flag Bindings
@@ -106,10 +106,10 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (*config.Config, error) 
 
 	// Custom formatted usage helper
 	fs.Usage = func() {
-		usageText := `gork - A fast, wrk-style HTTP/HTTPS API benchmarking tool
+		usageText := `torq - A fast, wrk-style HTTP/HTTPS API benchmarking tool
 
 Usage:
-  gork [options] <url>
+  torq [options] <url>
 
 Options:
   -c, --connections <int>       Number of concurrent HTTP connections (default: 10)
@@ -157,10 +157,10 @@ Output & CI/CD Options:
   -h, --help                    Show this help message
 
 Examples:
-  gork -c 100 -d 30s https://api.example.com/users
-  gork -c 50 --ramp-up 10s -d 30s --ramp-down 5s https://api.example.com
-  gork --stages "10s:10->50, 30s:50, 10s:50->0" https://api.example.com
-  gork --step-load --step-conns 10 --step-duration 5s --max-latency 200ms https://api.example.com
+  torq -c 100 -d 30s https://api.example.com/users
+  torq -c 50 --ramp-up 10s -d 30s --ramp-down 5s https://api.example.com
+  torq --stages "10s:10->50, 30s:50, 10s:50->0" https://api.example.com
+  torq --step-load --step-conns 10 --step-duration 5s --max-latency 200ms https://api.example.com
 `
 		fmt.Fprint(stderr, usageText)
 	}
@@ -175,7 +175,7 @@ Examples:
 	}
 
 	if showVersion {
-		fmt.Fprintf(stdout, "gork v%s\n", version.Version)
+		fmt.Fprintf(stdout, "torq v%s\n", version.Version)
 		return nil, flag.ErrHelp
 	}
 

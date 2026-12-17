@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"gork/internal/config"
+	"torq/internal/config"
 )
 
 const (

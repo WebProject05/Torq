@@ -150,7 +150,7 @@ func TestParseArgsVersionAndHelp(t *testing.T) {
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("expected ErrHelp on version flag, got %v", err)
 	}
-	if !bytes.Contains(stdout.Bytes(), []byte("gork v")) {
+	if !bytes.Contains(stdout.Bytes(), []byte("torq v")) {
 		t.Errorf("expected version output in stdout, got %s", stdout.String())
 	}
 
