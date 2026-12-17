@@ -30,43 +30,79 @@ type runRecord struct {
 }
 
 func buildPresets() []presetDef {
+	resetModes := func(c *config.Config) {
+		c.Rate = 0
+		c.RampUp = 0
+		c.RampDown = 0
+		c.StagesRaw = ""
+		c.Stages = nil
+		c.StepLoad = false
+		c.DisableKeepAlives = false
+	}
+
 	return []presetDef{
 		{
-			name: "Smoke Test",
+			name: "1. Smoke Test",
 			desc: "10 conns · 2 threads · 5s · quick sanity check",
 			apply: func(c *config.Config) {
+				resetModes(c)
 				c.Connections = 10
 				c.Threads = 2
 				c.Duration = 5 * time.Second
 				c.Warmup = 0
-				c.Rate = 0
-				c.RampUp = 0
-				c.RampDown = 0
-				c.StagesRaw = ""
-				c.Stages = nil
-				c.StepLoad = false
 			},
 		},
 		{
-			name: "Standard Load",
+			name: "2. Standard Load",
 			desc: "50 conns · 4 threads · 30s · 3s warmup",
 			apply: func(c *config.Config) {
+				resetModes(c)
 				c.Connections = 50
 				c.Threads = 4
 				c.Duration = 30 * time.Second
 				c.Warmup = 3 * time.Second
-				c.Rate = 0
-				c.RampUp = 0
-				c.RampDown = 0
-				c.StagesRaw = ""
-				c.Stages = nil
-				c.StepLoad = false
 			},
 		},
 		{
-			name: "Traffic Spike (Staged)",
+			name: "3. High Concurrency Stress",
+			desc: "200 conns · 8 threads · 1m · 5s warmup",
+			apply: func(c *config.Config) {
+				resetModes(c)
+				c.Connections = 200
+				c.Threads = 8
+				c.Duration = 1 * time.Minute
+				c.Warmup = 5 * time.Second
+			},
+		},
+		{
+			name: "4. Soak / Endurance Test",
+			desc: "50 conns · 4 threads · 5m · 10s warmup · steady state",
+			apply: func(c *config.Config) {
+				resetModes(c)
+				c.Connections = 50
+				c.Threads = 4
+				c.Duration = 5 * time.Minute
+				c.Warmup = 10 * time.Second
+			},
+		},
+		{
+			name: "5. Smooth Ramp Up & Down",
+			desc: "100 conns · 5s ramp-up · 30s hold · 5s ramp-down",
+			apply: func(c *config.Config) {
+				resetModes(c)
+				c.Connections = 100
+				c.Threads = 4
+				c.RampUp = 5 * time.Second
+				c.Duration = 30 * time.Second
+				c.RampDown = 5 * time.Second
+				c.Warmup = 2 * time.Second
+			},
+		},
+		{
+			name: "6. Traffic Spike (Staged)",
 			desc: "5s:1->25, 15s:25, 10s:25->100, 15s:100, 5s:100->10",
 			apply: func(c *config.Config) {
+				resetModes(c)
 				raw := "5s:1->25, 15s:25, 10s:25->100, 15s:100, 5s:100->10"
 				stages, _ := cli.ParseStages(raw)
 				c.Threads = 4
@@ -75,13 +111,13 @@ func buildPresets() []presetDef {
 				c.StagesRaw = raw
 				c.Stages = stages
 				c.Duration = 50 * time.Second
-				c.StepLoad = false
 			},
 		},
 		{
-			name: "Breakpoint Discovery (Step-Load)",
-			desc: "+10 conns every 5s · stops at P95>300ms or Err>1%",
+			name: "7. Breakpoint Discovery",
+			desc: "Step-load +10 conns/5s · stops at P95>300ms or Err>1%",
 			apply: func(c *config.Config) {
+				resetModes(c)
 				c.Threads = 4
 				c.StepLoad = true
 				c.StepConns = 10
@@ -89,25 +125,44 @@ func buildPresets() []presetDef {
 				c.MaxLatency = 300 * time.Millisecond
 				c.MaxErrorRate = 1.0
 				c.MaxConns = 500
-				c.StagesRaw = ""
-				c.Stages = nil
 			},
 		},
 		{
-			name: "CI/CD SLA Gate",
+			name: "8. CI/CD SLA Gate",
 			desc: "50 conns · 20s · p95<150ms, error-rate<1.0, rps>100",
 			apply: func(c *config.Config) {
+				resetModes(c)
 				c.Connections = 50
 				c.Threads = 4
 				c.Duration = 20 * time.Second
 				c.Warmup = 2 * time.Second
-				c.StepLoad = false
-				c.StagesRaw = ""
-				c.Stages = nil
 				raw := "p95<150ms, error-rate<1.0, rps>100"
 				rules, _ := cli.ParseThresholds(raw)
 				c.ThresholdsRaw = raw
 				c.Thresholds = rules
+			},
+		},
+		{
+			name: "9. Rate-Paced API (1k RPS)",
+			desc: "50 conns · 30s · capped at 1,000 req/s",
+			apply: func(c *config.Config) {
+				resetModes(c)
+				c.Connections = 50
+				c.Threads = 4
+				c.Duration = 30 * time.Second
+				c.Warmup = 2 * time.Second
+				c.Rate = 1000
+			},
+		},
+		{
+			name: "10. Connection Storm",
+			desc: "25 conns · 15s · No Keep-Alive (fresh TCP/TLS per req)",
+			apply: func(c *config.Config) {
+				resetModes(c)
+				c.Connections = 25
+				c.Threads = 4
+				c.Duration = 15 * time.Second
+				c.DisableKeepAlives = true
 			},
 		},
 	}
@@ -279,39 +334,132 @@ func (a *tuiApp) renderHistory() {
 	fmt.Fprint(a.out, b.String())
 }
 
-func (a *tuiApp) renderHelp() {
-	const w = 78
-	var b strings.Builder
-	lines := []string{
-		"\033[1;36mNavigation & Editing\033[0m",
-		"  ← / → or 1-4     Switch configuration tabs",
-		"  ↑ / ↓ or j / k   Move between fields or scroll report",
-		"  Enter / Space    Edit selected field or toggle ON/OFF",
-		"  Esc              Cancel edit or close modal",
+func helpGuideLines() []string {
+	return []string{
+		"\033[1;36m1. GETTING STARTED (3-STEP WORKFLOW)\033[0m",
+		"  Step 1: Set a Target URL (or press [P] Presets, [I] cURL, [O] OpenAPI/Postman).",
+		"  Step 2: Press [T] to send a single Pre-Flight ping and verify connectivity.",
+		"  Step 3: Press [R] to run the benchmark, watch live metrics, and inspect the report.",
 		"",
-		"\033[1;36mActions\033[0m",
-		"  R                Validate & start benchmark",
-		"  T                Pre-flight test (send 1 request to verify endpoint)",
-		"  P                Open workload presets (Smoke, Load, Spike, Step-Load, SLA)",
-		"  H                Open session run history & pin baseline (*)",
-		"  L / S            Load or Save JSON config profile",
-		"  I                Import request from a cURL command",
-		"  G                Generate GitHub Actions CI workflow YAML",
-		"  E / M / W        Export JSON / Markdown / HTML report (Report screen)",
-		"  Q / Ctrl+C       Stop running test or quit Gork",
+		"\033[1;36m2. SETUP SCREEN SHORTCUTS\033[0m",
+		"  ← / → or 1-4     Switch tabs (Target & HTTP, Load & Stages, Step-Load & SLA, Profiles)",
+		"  ↑ / ↓ or j / k   Move between fields (Tab also advances)",
+		"  Enter / Space    Edit selected text field or toggle ON/OFF switch",
+		"  Esc              Cancel inline editing and keep previous value",
+		"  R                Validate configuration and start the benchmark",
+		"  T                Pre-flight check (1 request to check status, TLS & latency)",
+		"  P                Open Workload Presets (Smoke, Load, Spike, Step-Load, SLA)",
+		"  I                Import a cURL command (extracts URL, method, headers & body)",
+		"  O                Import OpenAPI/Swagger or Postman JSON to test all endpoints",
+		"  L / S            Load or Save settings from/to Config File",
+		"  H                Open Run History & pin a previous run as Baseline (*)",
+		"  G                Generate a GitHub Actions CI workflow (gork-benchmark.yml)",
+		"  Q / Ctrl+C       Quit Gork",
+		"",
+		"\033[1;36m3. LIVE DASHBOARD & REPORT SCREEN\033[0m",
+		"  Q / Esc / Ctrl+C Stop a running benchmark early and still view the full report",
+		"  ↑ / ↓ / PgUp/Dn  Scroll through the final report (Home/End jump to top/bottom)",
+		"  ← / → or Tab     Switch between Overall & per-URL reports (in Swarm mode)",
+		"  E                Export report as machine-readable JSON",
+		"  M                Export report as GitHub/PR-ready Markdown (.md)",
+		"  W                Export report as a self-contained dark-mode HTML file (.html)",
+		"  B                Go back to Setup screen to tweak settings and re-run",
+		"",
+		"\033[1;36m4. LOAD MODES EXPLAINED\033[0m",
+		"  • Standard:      Fixed connections (-c) for a fixed duration (-d).",
+		"  • Ramping:       Smoothly scales 1 -> -c (--ramp-up) and -c -> 1 (--ramp-down).",
+		"  • Multi-Stage:   Custom curve, e.g. '5s:1->25, 15s:25, 10s:25->100, 5s:100->10'.",
+		"  • Step-Load:     Auto-increases connections until P95 latency or error % breaks.",
+		"                   Finds your server's exact saturation / breaking point.",
+		"",
+		"\033[1;36m5. SWARM URL HITTER & SPEC TESTING\033[0m",
+		"  • Swarm URLs:    Enter comma-separated URLs or a URLs File to hit concurrently.",
+		"  • OpenAPI/Post:  Press [O] to load an openapi.json, swagger.json, or Postman v2",
+		"                   collection. Set Base URL Override in Tab 4 for localhost/staging.",
+		"  • Per-URL Stats: Every endpoint gets its own full Latency, Phase & Diagnosis report.",
+		"",
+		"\033[1;36m6. UNDERSTANDING YOUR ANALYTICS REPORT\033[0m",
+		"  • Apdex (T=100ms): User satisfaction score from 0.00 to 1.00 (Excellent >= 0.94).",
+		"  • Tail Skew:     P99 / P50 ratio. High values (>5x) mean slow tail outliers.",
+		"  • Jitter (CV):   StdDev / Avg %. Lower means more consistent response times.",
+		"  • Diagnosis:     Pinpoints Server (TTFB), Network/TLS, DNS, Payload, or Errors.",
+		"  • SLA Rules:     e.g. 'p95<150ms, error-rate<1.0, rps>1000' (exits 1 if failed).",
+	}
+}
+
+func (a *tuiApp) renderHelp() {
+	termW, termH := a.termSize()
+	w := minInt(96, maxInt(76, termW-4))
+	viewRows := maxInt(8, termH-7)
+	lines := helpGuideLines()
+
+	if a.helpScroll > len(lines)-1 {
+		a.helpScroll = maxInt(0, len(lines)-1)
+	}
+	end := minInt(len(lines), a.helpScroll+viewRows)
+	pct := 100
+	if len(lines) > 0 {
+		pct = (end * 100) / len(lines)
 	}
 
+	var b strings.Builder
 	b.WriteString("\033[H")
 	b.WriteString("\033[2m╭" + strings.Repeat("─", w-2) + "╮\033[0m\033[K\n")
-	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;36mGORK HELP & KEYBOARD SHORTCUTS\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	hdr := fmt.Sprintf("\033[1;36mGORK USER GUIDE & SHORTCUTS\033[0m  \033[2m(lines %d-%d of %d · %d%%)\033[0m",
+		a.helpScroll+1, end, len(lines), pct)
+	b.WriteString("\033[2m│\033[0m " + padVisible(hdr, w-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m├" + strings.Repeat("─", w-2) + "┤\033[0m\033[K\n")
-	for _, l := range lines {
-		b.WriteString("\033[2m│\033[0m " + padVisible(l, w-4) + " \033[2m│\033[0m\033[K\n")
+	for i := a.helpScroll; i < end; i++ {
+		b.WriteString("\033[2m│\033[0m " + padVisible(truncateVisible(lines[i], w-4), w-4) + " \033[2m│\033[0m\033[K\n")
 	}
 	b.WriteString("\033[2m╰" + strings.Repeat("─", w-2) + "╯\033[0m\033[K\n")
-	b.WriteString(" \033[2mPress any key to return...\033[0m\033[K\n")
+	b.WriteString(" \033[2m[↑/↓/PgUp/PgDn] Scroll Guide  [Esc / B / Q / ?] Close Guide\033[0m\033[K\n")
 	b.WriteString("\033[J")
 	fmt.Fprint(a.out, b.String())
+}
+
+func (a *tuiApp) handleHelpKey(ev keyEvent) bool {
+	lines := helpGuideLines()
+	_, termH := a.termSize()
+	viewRows := maxInt(8, termH-7)
+	maxScroll := maxInt(0, len(lines)-viewRows)
+
+	switch ev.kind {
+	case keyCtrlC:
+		return true
+	case keyUp:
+		if a.helpScroll > 0 {
+			a.helpScroll--
+		}
+	case keyDown:
+		if a.helpScroll < maxScroll {
+			a.helpScroll++
+		}
+	case keyPgUp:
+		a.helpScroll = maxInt(0, a.helpScroll-8)
+	case keyPgDown:
+		a.helpScroll = minInt(maxScroll, a.helpScroll+8)
+	case keyHome:
+		a.helpScroll = 0
+	case keyEnd:
+		a.helpScroll = maxScroll
+	case keyEsc:
+		a.mode = a.prevMode
+	case keyRune:
+		switch ev.ch {
+		case 'k':
+			if a.helpScroll > 0 {
+				a.helpScroll--
+			}
+		case 'j':
+			if a.helpScroll < maxScroll {
+				a.helpScroll++
+			}
+		case 'b', 'B', 'q', 'Q', '?':
+			a.mode = a.prevMode
+		}
+	}
+	return false
 }
 
 func (a *tuiApp) renderCurlImport() {
@@ -333,6 +481,30 @@ func (a *tuiApp) renderCurlImport() {
 	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;33m> "+display+"█\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m╰" + strings.Repeat("─", w-2) + "╯\033[0m\033[K\n")
 	b.WriteString(" \033[2m[Enter] Import into Profile  [Esc] Cancel\033[0m\033[K\n")
+	b.WriteString("\033[J")
+	fmt.Fprint(a.out, b.String())
+}
+
+func (a *tuiApp) renderSpecImport() {
+	termW, _ := a.termSize()
+	w := minInt(96, maxInt(76, termW-4))
+	var b strings.Builder
+
+	b.WriteString("\033[H")
+	b.WriteString("\033[2m╭" + strings.Repeat("─", w-2) + "╮\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;36mIMPORT OPENAPI / POSTMAN SPEC\033[0m  \033[2mTest every endpoint in your backend\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m├" + strings.Repeat("─", w-2) + "┤\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[2mEnter path to openapi.json, swagger.json, or postman_collection.json\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[2mOptional Base URL override is taken from Profiles & Output -> Base URL\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m│\033[0m " + padVisible("", w-4) + " \033[2m│\033[0m\033[K\n")
+
+	display := a.specBuf
+	if len(display) > w-8 {
+		display = "..." + display[len(display)-(w-11):]
+	}
+	b.WriteString("\033[2m│\033[0m " + padVisible("\033[1;33m> "+display+"█\033[0m", w-4) + " \033[2m│\033[0m\033[K\n")
+	b.WriteString("\033[2m╰" + strings.Repeat("─", w-2) + "╯\033[0m\033[K\n")
+	b.WriteString(" \033[2m[Enter] Import Endpoints  [Esc] Cancel\033[0m\033[K\n")
 	b.WriteString("\033[J")
 	fmt.Fprint(a.out, b.String())
 }

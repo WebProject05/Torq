@@ -29,6 +29,7 @@ const (
 	screenHistory
 	screenHelp
 	screenCurlImport
+	screenSpecImport
 )
 
 type keyKind int
@@ -127,11 +128,13 @@ type tuiApp struct {
 	statusErr    bool
 	preFlightMsg string
 	curlBuf      string
+	specBuf      string
 	bodyFilePath string
 	lastSum      *metrics.Summary
 	reportText   string
 	reportTab    int
 	scroll       int
+	helpScroll   int
 }
 
 func (a *tuiApp) setStatus(msg string, isErr bool) {
@@ -224,10 +227,12 @@ func (a *tuiApp) loop() *metrics.Summary {
 			case <-a.ctx.Done():
 				return a.lastSum
 			case ev, ok := <-a.keys:
-				if !ok || ev.kind == keyCtrlC {
+				if !ok {
 					return a.lastSum
 				}
-				a.mode = a.prevMode
+				if quit := a.handleHelpKey(ev); quit {
+					return a.lastSum
+				}
 			}
 
 		case screenCurlImport:
@@ -240,6 +245,18 @@ func (a *tuiApp) loop() *metrics.Summary {
 					return a.lastSum
 				}
 				a.handleCurlImportKey(ev)
+			}
+
+		case screenSpecImport:
+			a.renderSpecImport()
+			select {
+			case <-a.ctx.Done():
+				return a.lastSum
+			case ev, ok := <-a.keys:
+				if !ok {
+					return a.lastSum
+				}
+				a.handleSpecImportKey(ev)
 			}
 		}
 	}
@@ -337,6 +354,9 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 		case 'i', 'I':
 			a.curlBuf = ""
 			a.mode = screenCurlImport
+		case 'o', 'O':
+			a.specBuf = ""
+			a.mode = screenSpecImport
 		case 'g', 'G':
 			a.exportCIWorkflow()
 		case 't', 'T':
@@ -349,6 +369,7 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 			a.prevMode = screenSetup
 			a.mode = screenHistory
 		case '?':
+			a.helpScroll = 0
 			a.prevMode = screenSetup
 			a.mode = screenHelp
 		case 'l', 'L':
@@ -541,6 +562,7 @@ func (a *tuiApp) handleReportKey(ev keyEvent) bool {
 			a.prevMode = screenReport
 			a.mode = screenHistory
 		case '?':
+			a.helpScroll = 0
 			a.prevMode = screenReport
 			a.mode = screenHelp
 		case 'k':
@@ -657,6 +679,47 @@ func (a *tuiApp) handleCurlImportKey(ev keyEvent) {
 	}
 }
 
+func (a *tuiApp) handleSpecImportKey(ev keyEvent) {
+	switch ev.kind {
+	case keyEsc:
+		a.specBuf = ""
+		a.mode = screenSetup
+		a.setStatus("Spec import cancelled.", false)
+	case keyEnter:
+		path := strings.TrimSpace(a.specBuf)
+		targets, kind, err := cli.ImportSpecAuto(path, a.cfg.BaseURL)
+		if err != nil {
+			a.setStatus("Spec import failed: "+err.Error(), true)
+		} else {
+			a.cfg.Targets = targets
+			a.cfg.URLs = make([]string, 0, len(targets))
+			for _, t := range targets {
+				a.cfg.URLs = append(a.cfg.URLs, t.URL)
+			}
+			if len(targets) > 0 {
+				a.cfg.URL = targets[0].URL
+			}
+			if kind == "Postman" {
+				a.cfg.PostmanFile = path
+				a.cfg.OpenAPIFile = ""
+			} else {
+				a.cfg.OpenAPIFile = path
+				a.cfg.PostmanFile = ""
+			}
+			a.setStatus(fmt.Sprintf("Imported %d endpoint(s) from %s spec: %s", len(targets), kind, path), false)
+		}
+		a.specBuf = ""
+		a.mode = screenSetup
+	case keyBackspace:
+		runes := []rune(a.specBuf)
+		if len(runes) > 0 {
+			a.specBuf = string(runes[:len(runes)-1])
+		}
+	case keyRune:
+		a.specBuf += string(ev.ch)
+	}
+}
+
 func (a *tuiApp) renderSetup() {
 	termW, _ := a.termSize()
 	totalW := minInt(114, maxInt(80, termW-2))
@@ -693,13 +756,17 @@ func (a *tuiApp) renderSetup() {
 	tabBar := strings.Join(tabParts, "  ")
 	b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 	b.WriteString("\033[2m│\033[0m " + padVisible(tabBar, totalW-4) + " \033[2m│\033[0m\033[K\n")
-	b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 
-	// Form fields (with optional 2nd column Profile Summary on wide terminals >= 106)
+	// Quick Action Toolbar
+	toolbar := "\033[1;32m[R] ▶ Run\033[0m  \033[36m[T]\033[0m Ping  \033[36m[P]\033[0m Presets  \033[36m[I]\033[0m cURL  \033[36m[O]\033[0m OpenAPI/Postman  \033[36m[H]\033[0m History  \033[36m[G]\033[0m CI  \033[1;33m[?]\033[0m Guide"
+	b.WriteString("\033[2m│\033[0m " + padVisible(toolbar, totalW-4) + " \033[2m│\033[0m\033[K\n")
+
+	// Form fields (with optional 2nd column Profile Summary on wide terminals >= 104)
 	fields := a.currentFields()
 	if totalW >= 104 {
-		leftW := totalW - 40
 		rightW := 38
+		leftW := totalW - rightW - 7
+		b.WriteString("\033[2m├" + strings.Repeat("─", leftW+2) + "┬" + strings.Repeat("─", rightW+2) + "┤\033[0m\033[K\n")
 		var leftLines []string
 		for i, f := range fields {
 			selected := i == a.cursor
@@ -744,6 +811,11 @@ func (a *tuiApp) renderSetup() {
 			fmt.Sprintf("Baseline: %s", baselineInfo),
 			fmt.Sprintf("Last Run: %s", truncateVisible(lastInfo, rightW-12)),
 			validLine,
+			"",
+			"\033[1;36mQuick Guide\033[0m",
+			"\033[2m1. Enter URL or [P]/[I]/[O]\033[0m",
+			"\033[2m2. [T] Ping to verify\033[0m",
+			"\033[2m3. [R] Run · [?] Full Guide\033[0m",
 		}
 
 		rows := maxInt(len(leftLines), len(rightLines))
@@ -758,7 +830,9 @@ func (a *tuiApp) renderSetup() {
 			}
 			b.WriteString("\033[2m│\033[0m " + l + " \033[2m│\033[0m " + r + " \033[2m│\033[0m\033[K\n")
 		}
+		b.WriteString("\033[2m├" + strings.Repeat("─", leftW+2) + "┴" + strings.Repeat("─", rightW+2) + "┤\033[0m\033[K\n")
 	} else {
+		b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 		for i, f := range fields {
 			selected := i == a.cursor
 			prefix := "  "
@@ -777,10 +851,10 @@ func (a *tuiApp) renderSetup() {
 			line := prefix + labelStyled + " " + truncateVisible(val, totalW-30)
 			b.WriteString("\033[2m│\033[0m " + padVisible(line, totalW-4) + " \033[2m│\033[0m\033[K\n")
 		}
+		b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 	}
 
 	// Hint + Equivalent CLI Command Preview
-	b.WriteString("\033[2m├" + strings.Repeat("─", totalW-2) + "┤\033[0m\033[K\n")
 	hint := fields[a.cursor].hint
 	b.WriteString("\033[2m│\033[0m " + padVisible("\033[2mHint:\033[0m "+hint, totalW-4) + " \033[2m│\033[0m\033[K\n")
 
@@ -795,7 +869,7 @@ func (a *tuiApp) renderSetup() {
 	}
 	b.WriteString("\033[2m│\033[0m " + padVisible(statusColor+a.statusMsg+"\033[0m", totalW-4) + " \033[2m│\033[0m\033[K\n")
 	b.WriteString("\033[2m╰" + strings.Repeat("─", totalW-2) + "╯\033[0m\033[K\n")
-	b.WriteString(" \033[2m[←/→] Tab  [Enter] Edit  [P] Presets  [I] cURL  [T] Test  [R] Run  [H] History  [G] CI  [?] Help  [Q] Quit\033[0m\033[K\n")
+	b.WriteString(" \033[2m[←/→] Tab  [Enter] Edit  [P] Presets  [I] cURL  [O] OpenAPI  [T] Test  [R] Run  [H] History  [?] Help  [Q] Quit\033[0m\033[K\n")
 	b.WriteString("\033[J")
 
 	fmt.Fprint(a.out, b.String())
@@ -993,14 +1067,21 @@ func buildCLICommand(c *config.Config) string {
 	if c.CompareFile != "" {
 		parts = append(parts, fmt.Sprintf("--compare %q", c.CompareFile))
 	}
-	if len(c.URLs) > 0 && c.URLsFile == "" {
+	if c.OpenAPIFile != "" {
+		parts = append(parts, fmt.Sprintf("--openapi %q", c.OpenAPIFile))
+	} else if c.PostmanFile != "" {
+		parts = append(parts, fmt.Sprintf("--postman %q", c.PostmanFile))
+	} else if len(c.URLs) > 0 && c.URLsFile == "" {
 		parts = append(parts, fmt.Sprintf("--urls %q", strings.Join(c.URLs, ",")))
 	} else if c.URLsFile != "" {
 		parts = append(parts, fmt.Sprintf("--urls-file %q", c.URLsFile))
 	}
-	if c.URL != "" && len(c.URLs) <= 1 {
+	if c.BaseURL != "" && (c.OpenAPIFile != "" || c.PostmanFile != "") {
+		parts = append(parts, fmt.Sprintf("--base-url %q", c.BaseURL))
+	}
+	if c.URL != "" && len(c.URLs) <= 1 && c.OpenAPIFile == "" && c.PostmanFile == "" {
 		parts = append(parts, c.URL)
-	} else if len(c.URLs) == 0 {
+	} else if len(c.URLs) == 0 && len(c.Targets) == 0 {
 		parts = append(parts, "<url>")
 	}
 	return strings.Join(parts, " ")
@@ -1422,6 +1503,12 @@ func buildTabs(a *tuiApp) []tabDef {
 					get:   func(c *config.Config) string { return c.OutFile },
 					set:   func(c *config.Config, v string) error { c.OutFile = v; return nil },
 				},
+				{
+					label: "Base URL Override",
+					hint:  "Override server URL for OpenAPI / Postman imports (e.g. http://localhost:3000)",
+					get:   func(c *config.Config) string { return c.BaseURL },
+					set:   func(c *config.Config, v string) error { c.BaseURL = v; return nil },
+				},
 			},
 		},
 	}
@@ -1429,9 +1516,9 @@ func buildTabs(a *tuiApp) []tabDef {
 
 func fmtBool(v bool) string {
 	if v {
-		return "\033[1;32mON\033[0m"
+		return "\033[1;32m[✓ ON]\033[0m"
 	}
-	return "\033[2mOFF\033[0m"
+	return "\033[2m[  OFF]\033[0m"
 }
 
 func startKeyReader(r io.Reader) <-chan keyEvent {

@@ -70,6 +70,9 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (*config.Config, error) 
 
 	fs.StringVar(&cfg.URLsRaw, "urls", "", "Comma-separated list of target URLs for concurrent swarm testing")
 	fs.StringVar(&cfg.URLsFile, "urls-file", "", "Path to file with target URLs (one per line) for swarm testing")
+	fs.StringVar(&cfg.OpenAPIFile, "openapi", "", "Import endpoints from OpenAPI 3.x / Swagger 2.0 JSON spec")
+	fs.StringVar(&cfg.PostmanFile, "postman", "", "Import endpoints from Postman Collection v2.x JSON")
+	fs.StringVar(&cfg.BaseURL, "base-url", "", "Override base URL when importing OpenAPI or Postman specs")
 
 	fs.StringVar(&cfg.Method, "X", "GET", "HTTP method (GET, POST, PUT, DELETE, etc.)")
 	fs.StringVar(&cfg.Method, "method", "GET", "HTTP method")
@@ -131,6 +134,9 @@ Breakpoint / Saturation Testing:
 HTTP Request Options:
       --urls <list>             Comma-separated URLs for concurrent swarm testing
       --urls-file <path>        File with target URLs (one per line) for swarm testing
+      --openapi <path>          Import endpoints from OpenAPI / Swagger JSON spec
+      --postman <path>          Import endpoints from Postman Collection v2.x JSON
+      --base-url <url>          Override server base URL for OpenAPI / Postman imports
   -X, --method <string>         HTTP method (default: "GET")
   -H, --header <string>         HTTP header 'Key: Value' (can be repeated)
   -b, --body <string>           Inline request body string
@@ -192,7 +198,35 @@ Examples:
 		}
 	}
 
-	if cfg.URLsRaw != "" || cfg.URLsFile != "" {
+	if cfg.OpenAPIFile != "" && cfg.PostmanFile != "" {
+		return nil, fmt.Errorf("cannot use both --openapi and --postman")
+	}
+
+	if cfg.OpenAPIFile != "" {
+		targets, err := ParseOpenAPI(cfg.OpenAPIFile, cfg.BaseURL)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Targets = targets
+		for _, t := range targets {
+			cfg.URLs = append(cfg.URLs, t.URL)
+		}
+		if cfg.URL == "" && len(targets) > 0 {
+			cfg.URL = targets[0].URL
+		}
+	} else if cfg.PostmanFile != "" {
+		targets, err := ParsePostman(cfg.PostmanFile, cfg.BaseURL)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Targets = targets
+		for _, t := range targets {
+			cfg.URLs = append(cfg.URLs, t.URL)
+		}
+		if cfg.URL == "" && len(targets) > 0 {
+			cfg.URL = targets[0].URL
+		}
+	} else if cfg.URLsRaw != "" || cfg.URLsFile != "" {
 		urls, err := ResolveSwarmURLs(cfg.URLsRaw, cfg.URLsFile, cfg.URL)
 		if err != nil {
 			return nil, err

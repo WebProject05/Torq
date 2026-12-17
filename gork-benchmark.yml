@@ -1,0 +1,29 @@
+name: Gork API Performance Gate
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+
+      - name: Build Gork
+        run: go build -o gork ./cmd/gork
+
+      - name: Run SLA Benchmark
+        run: ./gork -c 50 -d 30s -t 4 -w 2s -r 1000 https://guthib.com --json -o gork-results.json
+
+      - name: Upload Benchmark Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gork-benchmark-report
+          path: gork-results.json

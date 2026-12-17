@@ -16,6 +16,9 @@ type FileConfig struct {
 	URL               *string  `json:"url"`
 	URLs              []string `json:"urls"`
 	URLsFile          *string  `json:"urls_file"`
+	OpenAPIFile       *string  `json:"openapi"`
+	PostmanFile       *string  `json:"postman"`
+	BaseURL           *string  `json:"base_url"`
 	Threads           *int     `json:"threads"`
 	Connections       *int     `json:"connections"`
 	CPUs              *int     `json:"cpus"`
@@ -84,6 +87,15 @@ func applyFileConfig(
 	}
 	if fc.URLsFile != nil && !isSet("urls-file") {
 		cfg.URLsFile = *fc.URLsFile
+	}
+	if fc.OpenAPIFile != nil && !isSet("openapi") {
+		cfg.OpenAPIFile = *fc.OpenAPIFile
+	}
+	if fc.PostmanFile != nil && !isSet("postman") {
+		cfg.PostmanFile = *fc.PostmanFile
+	}
+	if fc.BaseURL != nil && !isSet("base-url") {
+		cfg.BaseURL = *fc.BaseURL
 	}
 	if fc.Threads != nil && !isSet("t", "threads") {
 		cfg.Threads = *fc.Threads
@@ -269,6 +281,9 @@ func SaveConfigFile(path string, cfg *config.Config) error {
 		URL:               &cfg.URL,
 		URLs:              cfg.URLs,
 		URLsFile:          &cfg.URLsFile,
+		OpenAPIFile:       &cfg.OpenAPIFile,
+		PostmanFile:       &cfg.PostmanFile,
+		BaseURL:           &cfg.BaseURL,
 		Threads:           &cfg.Threads,
 		Connections:       &cfg.Connections,
 		CPUs:              &cfg.CPUs,

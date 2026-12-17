@@ -19,7 +19,7 @@ const (
 
 // ValidateForRun enforces full validation including a non-empty target URL (or swarm URLs) before starting a benchmark.
 func ValidateForRun(cfg *config.Config) error {
-	if cfg.URL == "" && len(cfg.URLs) == 0 {
+	if cfg.URL == "" && len(cfg.URLs) == 0 && len(cfg.Targets) == 0 {
 		return fmt.Errorf("target URL or Swarm URLs required (e.g., http://localhost:3000)")
 	}
 	copied := *cfg
@@ -29,7 +29,7 @@ func ValidateForRun(cfg *config.Config) error {
 
 // Validate checks the configuration for fatal errors.
 func Validate(cfg *config.Config) error {
-	if cfg.URL == "" && len(cfg.URLs) == 0 {
+	if cfg.URL == "" && len(cfg.URLs) == 0 && len(cfg.Targets) == 0 {
 		if !cfg.TUI {
 			return fmt.Errorf("target URL is required as a positional argument (e.g., http://localhost:8080/api)")
 		}
@@ -42,6 +42,11 @@ func Validate(cfg *config.Config) error {
 		for _, target := range cfg.URLs {
 			if err := validateURL(target); err != nil {
 				return fmt.Errorf("swarm URL: %w", err)
+			}
+		}
+		for _, target := range cfg.Targets {
+			if err := validateURL(target.URL); err != nil {
+				return fmt.Errorf("spec target URL: %w", err)
 			}
 		}
 	}

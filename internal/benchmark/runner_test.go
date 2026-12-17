@@ -241,3 +241,29 @@ func TestBenchmarkSwarmURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestBenchmarkSwarmTargetsMixedMethods(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(r.Method))
+	}))
+	defer server.Close()
+
+	cfg := &config.Config{
+		URL: server.URL + "/users",
+		Targets: []config.TargetSpec{
+			{URL: server.URL + "/users", Method: "GET"},
+			{URL: server.URL + "/users", Method: "POST", Body: []byte(`{"name":"test"}`)},
+		},
+		Threads:     2,
+		Connections: 4,
+		Duration:    350 * time.Millisecond,
+		Timeout:     2 * time.Second,
+		Method:      "GET",
+	}
+
+	summary := Run(cfg)
+	if len(summary.SwarmReports) != 2 {
+		t.Fatalf("expected 2 separate method+URL reports, got %d", len(summary.SwarmReports))
+	}
+}

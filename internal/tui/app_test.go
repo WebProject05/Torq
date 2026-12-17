@@ -161,4 +161,23 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 			t.Errorf("expected %q in generated CI workflow", want)
 		}
 	}
+
+	// Scrollable [?] Help User Guide
+	app.mode = screenSetup
+	app.handleSetupKey(keyEvent{kind: keyRune, ch: '?'})
+	if app.mode != screenHelp {
+		t.Fatalf("expected screenHelp, got %v", app.mode)
+	}
+	out.Reset()
+	app.renderHelp()
+	helpOut := out.String()
+	for _, want := range []string{"GORK USER GUIDE & SHORTCUTS", "GETTING STARTED", "SETUP SCREEN SHORTCUTS"} {
+		if !strings.Contains(helpOut, want) {
+			t.Errorf("expected %q in help guide", want)
+		}
+	}
+	app.handleHelpKey(keyEvent{kind: keyRune, ch: '?'})
+	if app.mode != screenSetup {
+		t.Errorf("expected return to screenSetup after closing help, got %v", app.mode)
+	}
 }

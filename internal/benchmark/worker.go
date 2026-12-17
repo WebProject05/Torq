@@ -23,9 +23,9 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 		defer ticker.Stop()
 	}
 
-	urls := builder.TargetURLs()
-	isSwarm := len(urls) > 1
-	urlIdx := workerIndex
+	targets := builder.Targets()
+	isSwarm := len(targets) > 1
+	targetIdx := workerIndex
 
 	for {
 		if ticker != nil {
@@ -72,14 +72,18 @@ func runWorker(ctx context.Context, client *http.Client, builder *httpclient.Bui
 			},
 		}
 
-		targetURL := urls[urlIdx%len(urls)]
-		urlIdx++
+		target := targets[targetIdx%len(targets)]
+		targetIdx++
 		swarmTarget := ""
 		if isSwarm {
-			swarmTarget = targetURL
+			if target.Method != "" {
+				swarmTarget = target.Method + " " + target.URL
+			} else {
+				swarmTarget = target.URL
+			}
 		}
 
-		req, err := builder.BuildURLWithContext(httptrace.WithClientTrace(ctx, trace), targetURL)
+		req, err := builder.BuildTargetWithContext(httptrace.WithClientTrace(ctx, trace), target)
 		if err != nil {
 			collector.Record(metrics.Result{TargetURL: swarmTarget, Error: err})
 			if progress != nil {

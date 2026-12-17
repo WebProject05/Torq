@@ -10,6 +10,14 @@ type StageConfig struct {
 	TargetConns int           `json:"target_conns"`
 }
 
+// TargetSpec defines an individual HTTP target for multi-endpoint swarm execution.
+type TargetSpec struct {
+	URL     string   `json:"url"`
+	Method  string   `json:"method,omitempty"`
+	Headers []string `json:"headers,omitempty"`
+	Body    []byte   `json:"body,omitempty"`
+}
+
 // ThresholdRule represents a single parsed CI/CD SLA threshold expression.
 type ThresholdRule struct {
 	Raw        string        `json:"raw"`
@@ -50,6 +58,10 @@ type Config struct {
 	URLs              []string      // Swarm mode: multiple target URLs hit concurrently
 	URLsRaw           string        // Raw --urls comma-separated string
 	URLsFile          string        // Path to file containing target URLs (one per line)
+	Targets           []TargetSpec  // Rich per-endpoint targets (e.g. from OpenAPI/Postman)
+	OpenAPIFile       string        // Path to OpenAPI 3.0 / Swagger 2.0 JSON spec
+	PostmanFile       string        // Path to Postman Collection v2.x JSON
+	BaseURL           string        // Optional base URL override for OpenAPI/Postman imports
 	Method            string        // HTTP method (GET, POST, PUT, etc.)
 	Headers           []string      // Custom HTTP headers (key: value)
 	Body              []byte        // Request payload

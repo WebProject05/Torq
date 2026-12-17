@@ -55,6 +55,9 @@ gork [options] <url>
 | `--max-conns` | | `int` | `1000` | Breakpoint | Safety ceiling concurrency for step-load testing |
 | `--urls` | | `string` | `""` | HTTP | Comma-separated target URLs for concurrent swarm testing |
 | `--urls-file` | | `string` | `""` | HTTP | File with target URLs (one per line) for swarm testing |
+| `--openapi` | | `string` | `""` | HTTP | Import endpoints from OpenAPI 3.x / Swagger 2.0 JSON spec |
+| `--postman` | | `string` | `""` | HTTP | Import endpoints from Postman Collection v2.x JSON |
+| `--base-url` | | `string` | `""` | HTTP | Override server base URL for OpenAPI / Postman imports |
 | `--method` | `-X` | `string` | `"GET"` | HTTP | HTTP method (`GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`) |
 | `--header` | `-H` | `string` | `[]` | HTTP | Custom HTTP header `'Key: Value'` (repeatable) |
 | `--body` | `-b` | `string` | `""` | HTTP | Inline request body string |
@@ -228,6 +231,19 @@ gork [options] <url>
 ---
 
 ### 4. HTTP Request & Transport Configuration
+
+#### `--openapi <path>` / `--postman <path>`
+- **Default**: `""` (mutually exclusive)
+- **Description**: Imports every endpoint (URL, HTTP method, headers, and sample JSON body) from an OpenAPI 3.x / Swagger 2.0 JSON spec or a Postman Collection v2.x JSON file and tests them concurrently in Swarm mode, generating a separate full report for each endpoint.
+- **Example**:
+  ```bash
+  gork -c 20 -d 15s --openapi ./openapi.json --base-url http://localhost:3000
+  gork -c 20 -d 15s --postman ./collection.json --base-url http://localhost:3000
+  ```
+
+#### `--base-url <url>`
+- **Default**: `""`
+- **Description**: Overrides the server/host URL defined inside an OpenAPI or Postman spec so you can run the same spec against `localhost`, staging, or production.
 
 #### `-X, --method <string>`
 - **Default**: `"GET"`

@@ -42,8 +42,30 @@ func NewBuilder(cfg *config.Config) *Builder {
 	}
 }
 
+// Targets returns all configured TargetSpecs (OpenAPI/Postman targets, Swarm URLs, or single target).
+func (b *Builder) Targets() []config.TargetSpec {
+	if len(b.cfg.Targets) > 0 {
+		return b.cfg.Targets
+	}
+	if len(b.cfg.URLs) > 0 {
+		out := make([]config.TargetSpec, 0, len(b.cfg.URLs))
+		for _, u := range b.cfg.URLs {
+			out = append(out, config.TargetSpec{URL: u})
+		}
+		return out
+	}
+	return []config.TargetSpec{{URL: b.cfg.URL}}
+}
+
 // TargetURLs returns all configured target URLs (swarm list or single URL).
 func (b *Builder) TargetURLs() []string {
+	if len(b.cfg.Targets) > 0 {
+		out := make([]string, 0, len(b.cfg.Targets))
+		for _, t := range b.cfg.Targets {
+			out = append(out, t.URL)
+		}
+		return out
+	}
 	if len(b.cfg.URLs) > 0 {
 		return b.cfg.URLs
 	}
@@ -57,12 +79,30 @@ func (b *Builder) BuildWithContext(ctx context.Context) (*http.Request, error) {
 
 // BuildURLWithContext creates a fresh http.Request for the specified target URL.
 func (b *Builder) BuildURLWithContext(ctx context.Context, targetURL string) (*http.Request, error) {
-	var bodyReader io.Reader
-	if len(b.cfg.Body) > 0 {
-		bodyReader = bytes.NewReader(b.cfg.Body)
+	return b.BuildTargetWithContext(ctx, config.TargetSpec{URL: targetURL})
+}
+
+// BuildTargetWithContext creates a fresh http.Request using a TargetSpec's method, URL, headers, and body (falling back to global Config).
+func (b *Builder) BuildTargetWithContext(ctx context.Context, target config.TargetSpec) (*http.Request, error) {
+	method := target.Method
+	if method == "" {
+		method = b.cfg.Method
+	}
+	if method == "" {
+		method = "GET"
 	}
 
-	req, err := http.NewRequestWithContext(ctx, b.cfg.Method, targetURL, bodyReader)
+	bodyBytes := target.Body
+	if len(bodyBytes) == 0 {
+		bodyBytes = b.cfg.Body
+	}
+
+	var bodyReader io.Reader
+	if len(bodyBytes) > 0 {
+		bodyReader = bytes.NewReader(bodyBytes)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, method, target.URL, bodyReader)
 	if err != nil {
 		return nil, err
 	}
@@ -71,17 +111,31 @@ func (b *Builder) BuildURLWithContext(ctx context.Context, targetURL string) (*h
 		req.Host = b.customHost
 	}
 
-	// Efficient header cloning
+	// Efficient header cloning from global config
 	for k, vv := range b.headers {
 		for _, v := range vv {
 			req.Header.Add(k, v)
 		}
 	}
 
-	if len(b.cfg.Body) > 0 {
-		req.ContentLength = int64(len(b.cfg.Body))
+	// Apply per-target headers (e.g. from OpenAPI/Postman)
+	for _, h := range target.Headers {
+		parts := strings.SplitN(h, ":", 2)
+		if len(parts) == 2 {
+			key := strings.TrimSpace(parts[0])
+			val := strings.TrimSpace(parts[1])
+			if strings.EqualFold(key, "Host") {
+				req.Host = val
+			} else {
+				req.Header.Set(key, val)
+			}
+		}
+	}
+
+	if len(bodyBytes) > 0 {
+		req.ContentLength = int64(len(bodyBytes))
 		req.GetBody = func() (io.ReadCloser, error) {
-			return io.NopCloser(bytes.NewReader(b.cfg.Body)), nil
+			return io.NopCloser(bytes.NewReader(bodyBytes)), nil
 		}
 	}
 
