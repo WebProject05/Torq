@@ -165,7 +165,7 @@ Examples:
 		fmt.Fprint(stderr, usageText)
 	}
 
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(reorderArgsForFlags(args, fs)); err != nil {
 		return nil, err
 	}
 
@@ -382,4 +382,45 @@ func ParseStages(stagesStr string) ([]config.StageConfig, error) {
 	}
 
 	return stages, nil
+}
+
+// reorderArgsForFlags moves flags appearing after positional arguments ahead of them
+// so commands like "torq http://localhost:3000 -X POST -b '{...}'" parse all flags properly.
+func reorderArgsForFlags(args []string, fs *flag.FlagSet) []string {
+	var flags []string
+	var positionals []string
+
+	type boolFlagger interface {
+		IsBoolFlag() bool
+	}
+
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			positionals = append(positionals, args[i:]...)
+			break
+		}
+		if strings.HasPrefix(arg, "-") && len(arg) > 1 {
+			name := strings.TrimLeft(arg, "-")
+			hasEq := strings.Contains(name, "=")
+			if hasEq {
+				name = name[:strings.Index(name, "=")]
+			}
+			f := fs.Lookup(name)
+			flags = append(flags, arg)
+			if f != nil && !hasEq {
+				if bf, ok := f.Value.(boolFlagger); ok && bf.IsBoolFlag() {
+					continue
+				}
+				if i+1 < len(args) {
+					i++
+					flags = append(flags, args[i])
+				}
+			}
+		} else {
+			positionals = append(positionals, arg)
+		}
+	}
+
+	return append(flags, positionals...)
 }

@@ -49,11 +49,13 @@ const (
 	keyEsc
 	keyTab
 	keyCtrlC
+	keyPaste
 )
 
 type keyEvent struct {
 	kind keyKind
 	ch   rune
+	text string
 }
 
 type fieldDef struct {
@@ -84,8 +86,8 @@ func Run(ctx context.Context, cfg *config.Config) *metrics.Summary {
 	defer term.Restore(fd, oldState)
 
 	out := os.Stdout
-	fmt.Fprint(out, "\033[?1049h\033[?25l")
-	defer fmt.Fprint(out, "\033[?25h\033[?1049l")
+	fmt.Fprint(out, "\033[?1049h\033[?25l\033[?2004h")
+	defer fmt.Fprint(out, "\033[?2004l\033[?25h\033[?1049l")
 
 	app := &tuiApp{
 		ctx:         ctx,
@@ -291,6 +293,8 @@ func (a *tuiApp) handleSetupKey(ev keyEvent) bool {
 			}
 		case keyRune:
 			a.editBuf += string(ev.ch)
+		case keyPaste:
+			a.editBuf += sanitizePaste(ev.text)
 		}
 		return false
 	}
@@ -676,6 +680,8 @@ func (a *tuiApp) handleCurlImportKey(ev keyEvent) {
 		}
 	case keyRune:
 		a.curlBuf += string(ev.ch)
+	case keyPaste:
+		a.curlBuf += sanitizePaste(ev.text)
 	}
 }
 
@@ -1055,6 +1061,12 @@ func buildCLICommand(c *config.Config) string {
 	if c.Method != "" && c.Method != "GET" {
 		parts = append(parts, "-X "+c.Method)
 	}
+	for _, h := range c.Headers {
+		parts = append(parts, fmt.Sprintf("-H %q", h))
+	}
+	if len(c.Body) > 0 {
+		parts = append(parts, fmt.Sprintf("-b %q", string(c.Body)))
+	}
 	if c.Insecure {
 		parts = append(parts, "-k")
 	}
@@ -1088,7 +1100,7 @@ func buildCLICommand(c *config.Config) string {
 }
 
 func buildTabs(a *tuiApp) []tabDef {
-	methods := []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"}
+	methods := []string{"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}
 
 	return []tabDef{
 		{
@@ -1145,12 +1157,18 @@ func buildTabs(a *tuiApp) []tabDef {
 				},
 				{
 					label: "HTTP Method",
-					hint:  "Press Enter/Space or edit (GET, POST, PUT, DELETE, PATCH, HEAD)",
+					hint:  "Press Enter to edit or Space to cycle (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)",
 					get:   func(c *config.Config) string { return c.Method },
 					set: func(c *config.Config, v string) error {
-						if v != "" {
-							c.Method = strings.ToUpper(v)
+						m := strings.ToUpper(strings.TrimSpace(v))
+						if m == "" {
+							c.Method = "GET"
+							return nil
 						}
+						if !cli.IsValidHTTPMethod(m) {
+							return fmt.Errorf("invalid HTTP method %q (use GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)", v)
+						}
+						c.Method = m
 						return nil
 					},
 					toggle: func(c *config.Config) {
@@ -1525,80 +1543,124 @@ func startKeyReader(r io.Reader) <-chan keyEvent {
 	ch := make(chan keyEvent, 16)
 	go func() {
 		defer close(ch)
-		buf := make([]byte, 16)
+		buf := make([]byte, 4096)
+		inPaste := false
+		var pasteBuf strings.Builder
+		const pasteStart = "\033[200~"
+		const pasteEnd = "\033[201~"
+
 		for {
 			n, err := r.Read(buf)
 			if err != nil || n == 0 {
 				return
 			}
-			for i := 0; i < n; {
-				b := buf[i]
-				switch {
-				case b == 3:
-					ch <- keyEvent{kind: keyCtrlC}
-					i++
-				case b == '\r' || b == '\n':
-					ch <- keyEvent{kind: keyEnter}
-					i++
-				case b == '\t':
-					ch <- keyEvent{kind: keyTab}
-					i++
-				case b == 127 || b == 8:
-					ch <- keyEvent{kind: keyBackspace}
-					i++
-				case b == 27:
-					if i+2 < n && buf[i+1] == '[' {
-						switch buf[i+2] {
-						case 'A':
-							ch <- keyEvent{kind: keyUp}
-							i += 3
-							continue
-						case 'B':
-							ch <- keyEvent{kind: keyDown}
-							i += 3
-							continue
-						case 'C':
-							ch <- keyEvent{kind: keyRight}
-							i += 3
-							continue
-						case 'D':
-							ch <- keyEvent{kind: keyLeft}
-							i += 3
-							continue
-						case 'H':
-							ch <- keyEvent{kind: keyHome}
-							i += 3
-							continue
-						case 'F':
-							ch <- keyEvent{kind: keyEnd}
-							i += 3
-							continue
-						case '5':
-							if i+3 < n && buf[i+3] == '~' {
-								ch <- keyEvent{kind: keyPgUp}
-								i += 4
-								continue
-							}
-						case '6':
-							if i+3 < n && buf[i+3] == '~' {
-								ch <- keyEvent{kind: keyPgDown}
-								i += 4
-								continue
-							}
-						}
+			chunk := string(buf[:n])
+			for len(chunk) > 0 {
+				if inPaste {
+					if endIdx := strings.Index(chunk, pasteEnd); endIdx != -1 {
+						pasteBuf.WriteString(chunk[:endIdx])
+						ch <- keyEvent{kind: keyPaste, text: pasteBuf.String()}
+						pasteBuf.Reset()
+						inPaste = false
+						chunk = chunk[endIdx+len(pasteEnd):]
+					} else {
+						pasteBuf.WriteString(chunk)
+						chunk = ""
 					}
-					ch <- keyEvent{kind: keyEsc}
-					i++
-				case b >= 32 && b < 127:
-					ch <- keyEvent{kind: keyRune, ch: rune(b)}
-					i++
-				default:
-					i++
+					continue
 				}
+				if startIdx := strings.Index(chunk, pasteStart); startIdx == 0 {
+					inPaste = true
+					chunk = chunk[len(pasteStart):]
+					continue
+				} else if startIdx > 0 {
+					sub := chunk[:startIdx]
+					chunk = chunk[startIdx:]
+					emitKeyBytes([]byte(sub), ch)
+					continue
+				}
+				emitKeyBytes([]byte(chunk), ch)
+				chunk = ""
 			}
 		}
 	}()
 	return ch
+}
+
+func emitKeyBytes(buf []byte, ch chan<- keyEvent) {
+	n := len(buf)
+	for i := 0; i < n; {
+		b := buf[i]
+		switch {
+		case b == 3:
+			ch <- keyEvent{kind: keyCtrlC}
+			i++
+		case b == '\r' || b == '\n':
+			ch <- keyEvent{kind: keyEnter}
+			i++
+		case b == '\t':
+			ch <- keyEvent{kind: keyTab}
+			i++
+		case b == 127 || b == 8:
+			ch <- keyEvent{kind: keyBackspace}
+			i++
+		case b == 27:
+			if i+2 < n && buf[i+1] == '[' {
+				switch buf[i+2] {
+				case 'A':
+					ch <- keyEvent{kind: keyUp}
+					i += 3
+					continue
+				case 'B':
+					ch <- keyEvent{kind: keyDown}
+					i += 3
+					continue
+				case 'C':
+					ch <- keyEvent{kind: keyRight}
+					i += 3
+					continue
+				case 'D':
+					ch <- keyEvent{kind: keyLeft}
+					i += 3
+					continue
+				case 'H':
+					ch <- keyEvent{kind: keyHome}
+					i += 3
+					continue
+				case 'F':
+					ch <- keyEvent{kind: keyEnd}
+					i += 3
+					continue
+				case '5':
+					if i+3 < n && buf[i+3] == '~' {
+						ch <- keyEvent{kind: keyPgUp}
+						i += 4
+						continue
+					}
+				case '6':
+					if i+3 < n && buf[i+3] == '~' {
+						ch <- keyEvent{kind: keyPgDown}
+						i += 4
+						continue
+					}
+				}
+			}
+			ch <- keyEvent{kind: keyEsc}
+			i++
+		case b >= 32 && b < 127:
+			ch <- keyEvent{kind: keyRune, ch: rune(b)}
+			i++
+		default:
+			i++
+		}
+	}
+}
+
+func sanitizePaste(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	return strings.TrimSpace(s)
 }
 
 func padVisible(s string, width int) string {

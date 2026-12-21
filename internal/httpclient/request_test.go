@@ -54,3 +54,38 @@ func TestBuilderHeadersAndHost(t *testing.T) {
 		t.Errorf("expected body %s, got %s", `{"message":"hello"}`, string(bodyBytes))
 	}
 }
+
+func TestBuilderAutoContentTypeAndMethodBodyRules(t *testing.T) {
+	cfg := &config.Config{
+		Method: "post", // lowercase should be normalized
+		URL:    "http://example.com/jobs",
+		Body:   []byte(`{"job":"build"}`),
+	}
+	b := NewBuilder(cfg)
+
+	req, err := b.BuildWithContext(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if req.Method != "POST" {
+		t.Errorf("expected normalized POST, got %s", req.Method)
+	}
+	if got := req.Header.Get("Content-Type"); got != "application/json" {
+		t.Errorf("expected auto Content-Type application/json, got %q", got)
+	}
+
+	// GET target in swarm mode must NOT inherit global Body
+	getReq, err := b.BuildTargetWithContext(context.Background(), config.TargetSpec{
+		URL:    "http://example.com/health",
+		Method: "GET",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if getReq.Method != "GET" {
+		t.Errorf("expected GET, got %s", getReq.Method)
+	}
+	if getReq.Body != nil {
+		t.Errorf("expected nil body on GET target, got non-nil")
+	}
+}

@@ -3,6 +3,7 @@ package httpclient
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -84,16 +85,16 @@ func (b *Builder) BuildURLWithContext(ctx context.Context, targetURL string) (*h
 
 // BuildTargetWithContext creates a fresh http.Request using a TargetSpec's method, URL, headers, and body (falling back to global Config).
 func (b *Builder) BuildTargetWithContext(ctx context.Context, target config.TargetSpec) (*http.Request, error) {
-	method := target.Method
+	method := strings.ToUpper(strings.TrimSpace(target.Method))
 	if method == "" {
-		method = b.cfg.Method
+		method = strings.ToUpper(strings.TrimSpace(b.cfg.Method))
 	}
 	if method == "" {
 		method = "GET"
 	}
 
 	bodyBytes := target.Body
-	if len(bodyBytes) == 0 {
+	if len(bodyBytes) == 0 && method != "GET" && method != "HEAD" && method != "OPTIONS" {
 		bodyBytes = b.cfg.Body
 	}
 
@@ -133,6 +134,9 @@ func (b *Builder) BuildTargetWithContext(ctx context.Context, target config.Targ
 	}
 
 	if len(bodyBytes) > 0 {
+		if req.Header.Get("Content-Type") == "" && json.Valid(bytes.TrimSpace(bodyBytes)) {
+			req.Header.Set("Content-Type", "application/json")
+		}
 		req.ContentLength = int64(len(bodyBytes))
 		req.GetBody = func() (io.ReadCloser, error) {
 			return io.NopCloser(bytes.NewReader(bodyBytes)), nil

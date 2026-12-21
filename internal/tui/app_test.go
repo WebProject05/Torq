@@ -181,3 +181,32 @@ func TestPresetsAndPreFlightAndHistory(t *testing.T) {
 		t.Errorf("expected return to screenSetup after closing help, got %v", app.mode)
 	}
 }
+
+func TestBracketedPasteAndMethodValidation(t *testing.T) {
+	// Bracketed paste preserves full multi-line JSON body
+	raw := "\033[200~{\n  \"name\": \"job1\"\n}\033[201~"
+	ch := startKeyReader(strings.NewReader(raw))
+	ev := <-ch
+	if ev.kind != keyPaste {
+		t.Fatalf("expected keyPaste, got %v", ev.kind)
+	}
+	cleaned := sanitizePaste(ev.text)
+	if cleaned != `{   "name": "job1" }` {
+		t.Errorf("unexpected sanitized paste: %q", cleaned)
+	}
+
+	// HTTP Method setter rejects invalid method and accepts lowercase POST
+	cfg := &config.Config{Method: "GET"}
+	app := &tuiApp{cfg: cfg, mode: screenSetup}
+	app.tabs = buildTabs(app)
+	methodField := app.tabs[0].fields[3] // HTTP Method
+	if err := methodField.set(cfg, "INVALID"); err == nil {
+		t.Errorf("expected error for invalid HTTP method")
+	}
+	if err := methodField.set(cfg, "post"); err != nil {
+		t.Fatalf("unexpected error for lowercase post: %v", err)
+	}
+	if cfg.Method != "POST" {
+		t.Errorf("expected POST, got %s", cfg.Method)
+	}
+}

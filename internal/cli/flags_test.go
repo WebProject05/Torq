@@ -276,3 +276,28 @@ func TestParseArgsSwarmURLs(t *testing.T) {
 		t.Errorf("unexpected swarm URLs from file: %+v", cfg2.URLs)
 	}
 }
+
+func TestParseArgsURLBeforeFlagsAndMethodValidation(t *testing.T) {
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+
+	// URL placed before -X POST -b '{...}'
+	cfg, err := ParseArgs([]string{"http://localhost:3000/jobs", "-X", "post", "-b", `{"name":"a"}`}, stdout, stderr)
+	if err != nil {
+		t.Fatalf("unexpected error when URL precedes flags: %v", err)
+	}
+	if cfg.URL != "http://localhost:3000/jobs" {
+		t.Errorf("expected URL http://localhost:3000/jobs, got %s", cfg.URL)
+	}
+	if cfg.Method != "POST" {
+		t.Errorf("expected method POST, got %s", cfg.Method)
+	}
+	if string(cfg.Body) != `{"name":"a"}` {
+		t.Errorf("expected body preserved, got %s", string(cfg.Body))
+	}
+
+	// Invalid HTTP method should fail validation
+	if _, err := ParseArgs([]string{"-X", "INVALID", "http://localhost:3000/jobs"}, stdout, stderr); err == nil {
+		t.Errorf("expected error for invalid HTTP method INVALID, got nil")
+	}
+}

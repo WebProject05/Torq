@@ -17,6 +17,21 @@ const (
 	MaxThreads = 10000
 )
 
+var validHTTPMethods = map[string]bool{
+	"GET":     true,
+	"POST":    true,
+	"PUT":     true,
+	"DELETE":  true,
+	"PATCH":   true,
+	"HEAD":    true,
+	"OPTIONS": true,
+}
+
+// IsValidHTTPMethod reports whether method is a supported HTTP verb (case-insensitive).
+func IsValidHTTPMethod(method string) bool {
+	return validHTTPMethods[strings.ToUpper(strings.TrimSpace(method))]
+}
+
 // ValidateForRun enforces full validation including a non-empty target URL (or swarm URLs) before starting a benchmark.
 func ValidateForRun(cfg *config.Config) error {
 	if cfg.URL == "" && len(cfg.URLs) == 0 && len(cfg.Targets) == 0 {
@@ -47,6 +62,9 @@ func Validate(cfg *config.Config) error {
 		for _, target := range cfg.Targets {
 			if err := validateURL(target.URL); err != nil {
 				return fmt.Errorf("spec target URL: %w", err)
+			}
+			if target.Method != "" && !IsValidHTTPMethod(target.Method) {
+				return fmt.Errorf("unsupported spec target HTTP method %q", target.Method)
 			}
 		}
 	}
@@ -128,7 +146,10 @@ func Validate(cfg *config.Config) error {
 	if cfg.Method == "" {
 		cfg.Method = "GET"
 	} else {
-		cfg.Method = strings.ToUpper(cfg.Method)
+		cfg.Method = strings.ToUpper(strings.TrimSpace(cfg.Method))
+		if !IsValidHTTPMethod(cfg.Method) {
+			return fmt.Errorf("unsupported HTTP method %q: supported methods are GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS", cfg.Method)
+		}
 	}
 
 	// Compare baseline file validation
