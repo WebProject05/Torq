@@ -93,8 +93,9 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 		} else if s.Analytics.ApdexScore < 0.85 {
 			apdexStyled = st.yellow(fmt.Sprintf("%.2f (%s)", s.Analytics.ApdexScore, s.Analytics.ApdexRating))
 		}
-		analyticsLine := fmt.Sprintf("Apdex (T=%dms): %s  |  Tail Skew (P99/P50): %.1fx  |  Jitter (CV): %.1f%%",
-			s.Analytics.ApdexTargetMs, apdexStyled, s.Analytics.TailRatio, s.Analytics.JitterCVPct)
+		apdexBar := renderColoredBar(st, s.Analytics.ApdexScore*100.0, 10, apdexBarColor(s.Analytics.ApdexScore))
+		analyticsLine := fmt.Sprintf("Apdex (T=%dms): %s [%s]  |  Skew (P99/P50): %.1fx  |  Jitter: %.1f%%",
+			s.Analytics.ApdexTargetMs, apdexStyled, apdexBar, s.Analytics.TailRatio, s.Analytics.JitterCVPct)
 		b.WriteString(st.dim("│ ") + padTermVisible(analyticsLine, bannerW-4) + st.dim(" │") + "\n")
 	}
 	b.WriteString(st.dim("╰"+strings.Repeat("─", bannerW-2)+"╯") + "\n\n")
@@ -117,14 +118,24 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 
 	// 2. Stage Progression Table (if multi-stage test)
 	if len(s.Stages) > 0 {
-		b.WriteString(st.cyan("Stage Progression:") + "\n")
-		b.WriteString(fmt.Sprintf("  %-28s %-10s %-12s %-10s %-12s %-12s %-12s %s\n",
-			"Stage", "Duration", "Concurrency", "Requests", "RPS", "Avg Latency", "P95 Latency", "Errors"))
-		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 106))) + "\n")
+		maxStageRPS := 0.0
 		for _, stage := range s.Stages {
-			b.WriteString(fmt.Sprintf("  %-28s %-10s %-12s %-10d %-12.2f %-12s %-12s %d\n",
+			if stage.RPS > maxStageRPS {
+				maxStageRPS = stage.RPS
+			}
+		}
+		b.WriteString(st.cyan("Stage Progression:") + "\n")
+		b.WriteString(fmt.Sprintf("  %-24s %-8s %-10s %-8s %-10s %-10s %-10s %-6s %s\n",
+			"Stage", "Dur", "Conns", "Reqs", "RPS", "Avg", "P95", "Errs", "Throughput"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("─", 108))) + "\n")
+		for _, stage := range s.Stages {
+			pct := 0.0
+			if maxStageRPS > 0 {
+				pct = (stage.RPS / maxStageRPS) * 100.0
+			}
+			b.WriteString(fmt.Sprintf("  %-24s %-8s %-10s %-8d %-10.2f %-10s %-10s %-6d %s\n",
 				stage.Name, stage.Duration.Round(time.Millisecond), stage.Concurrency, stage.Requests, stage.RPS,
-				formatDuration(stage.AvgLatency), formatDuration(stage.P95Latency), stage.Errors))
+				formatDuration(stage.AvgLatency), formatDuration(stage.P95Latency), stage.Errors, st.cyan(renderBar(pct, 12))))
 		}
 		b.WriteString("\n")
 	}
@@ -148,69 +159,104 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 		b.WriteString("\n")
 	}
 
-	// 3. Latency Statistics & Percentiles (compact 2-column layout)
+	// 3. Latency Statistics & Visual Percentile Curve
 	b.WriteString(st.cyan("Latency:") + "\n")
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "Min:", formatDuration(s.Latency.Min), "50% (P50):", formatDuration(s.Latency.P50)))
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "Avg:", formatDuration(s.Latency.Avg), "75% (P75):", formatDuration(s.Latency.P75)))
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "Max:", formatDuration(s.Latency.Max), "90% (P90):", formatDuration(s.Latency.P90)))
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "StdDev:", formatDuration(s.Latency.StdDev), "95% (P95):", formatDuration(s.Latency.P95)))
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n", "", "", "99% (P99):", formatDuration(s.Latency.P99)))
-	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %s\n\n", "", "", "99.9%:", formatDuration(s.Latency.P999)))
+	maxCurve := float64(s.Latency.P999.Nanoseconds())
+	if maxCurve <= 0 {
+		maxCurve = float64(s.Latency.Max.Nanoseconds())
+	}
+	curveBar := func(d time.Duration, colorFn func(string) string) string {
+		if maxCurve <= 0 || d <= 0 {
+			return st.dim(strings.Repeat("░", 22))
+		}
+		pct := (float64(d.Nanoseconds()) / maxCurve) * 100.0
+		return colorFn(renderBar(pct, 22))
+	}
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n", "Min:", formatDuration(s.Latency.Min), "50% (P50):", formatDuration(s.Latency.P50), curveBar(s.Latency.P50, st.green)))
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n", "Avg:", formatDuration(s.Latency.Avg), "75% (P75):", formatDuration(s.Latency.P75), curveBar(s.Latency.P75, st.green)))
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n", "Max:", formatDuration(s.Latency.Max), "90% (P90):", formatDuration(s.Latency.P90), curveBar(s.Latency.P90, st.cyan)))
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n", "StdDev:", formatDuration(s.Latency.StdDev), "95% (P95):", formatDuration(s.Latency.P95), curveBar(s.Latency.P95, st.yellow)))
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n", "", "", "99% (P99):", formatDuration(s.Latency.P99), curveBar(s.Latency.P99, st.red)))
+	b.WriteString(fmt.Sprintf("  %-10s %-14s  %-11s %-12s %s\n\n", "", "", "99.9%:", formatDuration(s.Latency.P999), curveBar(s.Latency.P999, st.red)))
 
 	// 4. Latency Distribution Histogram
 	if len(s.Histogram) > 0 {
+		peakIdx := 0
+		for i, bin := range s.Histogram {
+			if bin.Pct > s.Histogram[peakIdx].Pct {
+				peakIdx = i
+			}
+		}
 		b.WriteString(st.cyan("Latency Distribution:") + "\n")
-		b.WriteString(fmt.Sprintf("  %-10s %-22s  %6s  %6s  %s\n", "Bucket", "Distribution", "Share", "Cumul", "Count"))
-		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 62))) + "\n")
-		for _, bin := range s.Histogram {
-			bar := renderBar(bin.Pct, 20)
-			b.WriteString(fmt.Sprintf("  %-10s [%s] %5.1f%%  %5.1f%%  (%d)\n",
-				bin.Label, st.cyan(bar), bin.Pct, bin.CumulPct, bin.Count))
+		b.WriteString(fmt.Sprintf("  %-10s %-24s  %6s  %6s  %s\n", "Bucket", "Distribution", "Share", "Cumul", "Count"))
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("─", 66))) + "\n")
+		for i, bin := range s.Histogram {
+			colorFn := st.cyan
+			if i == peakIdx {
+				colorFn = st.green
+			} else if bin.CumulPct >= 95.0 && bin.Pct > 0 {
+				colorFn = st.yellow
+			}
+			bar := colorFn(renderBar(bin.Pct, 22))
+			marker := " "
+			if i == peakIdx {
+				marker = st.green("*")
+			}
+			b.WriteString(fmt.Sprintf("  %-10s [%s]%s %5.1f%%  %5.1f%%  (%d)\n",
+				bin.Label, bar, marker, bin.Pct, bin.CumulPct, bin.Count))
 		}
 		b.WriteString("\n")
 	}
 
-	// 5. HTTP Timing Lifecycle Phase Breakdown
+	// 5. HTTP Timing Lifecycle Phase Breakdown (Waterfall + End-to-End Bar)
 	if s.Phases.TTFB.Avg > 0 || s.Phases.DNS.Avg > 0 || s.Phases.TCP.Avg > 0 {
 		totalPhase := s.Phases.DNS.Avg + s.Phases.TCP.Avg + s.Phases.TLS.Avg + s.Phases.TTFB.Avg + s.Phases.Content.Avg
-		shareStr := func(d time.Duration) string {
+		shareStr := func(d time.Duration, colorFn func(string) string) string {
 			if totalPhase <= 0 {
 				return ""
 			}
 			pct := (float64(d) / float64(totalPhase)) * 100.0
-			return fmt.Sprintf("%5.1f%%  %s", pct, renderBar(pct, 12))
+			return fmt.Sprintf("%5.1f%%  %s", pct, colorFn(renderBar(pct, 16)))
 		}
 
 		b.WriteString(st.cyan("HTTP Lifecycle Phase Breakdown:") + "\n")
+		if totalPhase > 0 {
+			stacked := renderPhaseWaterfallBar(st, s.Phases, totalPhase, 42)
+			b.WriteString(fmt.Sprintf("  End-to-End [%s] %s\n", stacked, formatDuration(totalPhase)))
+		}
 		b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Phase", "Avg", "Min", "Max", "Share"))
-		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("-", 88))) + "\n")
+		b.WriteString(st.dim(fmt.Sprintf("  %s", strings.Repeat("─", 92))) + "\n")
 		if s.Phases.DNS.Avg > 0 {
 			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "DNS Lookup:",
-				formatDuration(s.Phases.DNS.Avg), formatDuration(s.Phases.DNS.Min), formatDuration(s.Phases.DNS.Max), shareStr(s.Phases.DNS.Avg)))
+				formatDuration(s.Phases.DNS.Avg), formatDuration(s.Phases.DNS.Min), formatDuration(s.Phases.DNS.Max), shareStr(s.Phases.DNS.Avg, st.cyan)))
 		}
 		if s.Phases.TCP.Avg > 0 {
 			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "TCP Connect:",
-				formatDuration(s.Phases.TCP.Avg), formatDuration(s.Phases.TCP.Min), formatDuration(s.Phases.TCP.Max), shareStr(s.Phases.TCP.Avg)))
+				formatDuration(s.Phases.TCP.Avg), formatDuration(s.Phases.TCP.Min), formatDuration(s.Phases.TCP.Max), shareStr(s.Phases.TCP.Avg, st.cyan)))
 		}
 		if s.Phases.TLS.Avg > 0 {
 			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "TLS Handshake:",
-				formatDuration(s.Phases.TLS.Avg), formatDuration(s.Phases.TLS.Min), formatDuration(s.Phases.TLS.Max), shareStr(s.Phases.TLS.Avg)))
+				formatDuration(s.Phases.TLS.Avg), formatDuration(s.Phases.TLS.Min), formatDuration(s.Phases.TLS.Max), shareStr(s.Phases.TLS.Avg, st.yellow)))
 		}
 		if s.Phases.TTFB.Avg > 0 {
 			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Server Processing (TTFB):",
-				formatDuration(s.Phases.TTFB.Avg), formatDuration(s.Phases.TTFB.Min), formatDuration(s.Phases.TTFB.Max), shareStr(s.Phases.TTFB.Avg)))
+				formatDuration(s.Phases.TTFB.Avg), formatDuration(s.Phases.TTFB.Min), formatDuration(s.Phases.TTFB.Max), shareStr(s.Phases.TTFB.Avg, st.green)))
 		}
 		if s.Phases.Content.Avg > 0 {
 			b.WriteString(fmt.Sprintf("  %-26s %-14s %-14s %-14s %s\n", "Content Download:",
-				formatDuration(s.Phases.Content.Avg), formatDuration(s.Phases.Content.Min), formatDuration(s.Phases.Content.Max), shareStr(s.Phases.Content.Avg)))
+				formatDuration(s.Phases.Content.Avg), formatDuration(s.Phases.Content.Min), formatDuration(s.Phases.Content.Max), shareStr(s.Phases.Content.Avg, st.yellow)))
 		}
 		b.WriteString("\n")
 	}
 
 	// 6. Connection & Transport Health
 	if s.Connections.TotalAttempts > 0 {
+		reuseColor := st.green
+		if s.Connections.ReusedPct < 80 {
+			reuseColor = st.yellow
+		}
 		b.WriteString(st.cyan("Connection & Keep-Alive Health:") + "\n")
-		b.WriteString(fmt.Sprintf("  Reuse Rate:     %.2f%%\n", s.Connections.ReusedPct))
+		b.WriteString(fmt.Sprintf("  Reuse Rate:     %.2f%%  [%s]\n", s.Connections.ReusedPct, reuseColor(renderBar(s.Connections.ReusedPct, 20))))
 		b.WriteString(fmt.Sprintf("  Reused Sockets: %d\n", s.Connections.Reused))
 		b.WriteString(fmt.Sprintf("  New Sockets:    %d\n", s.Connections.New))
 		b.WriteString(fmt.Sprintf("  Total Attempts: %d\n\n", s.Connections.TotalAttempts))
@@ -235,7 +281,8 @@ func PrintTerminal(cfg *config.Config, s *metrics.Summary) string {
 	// 8. Requests & Availability
 	b.WriteString(st.cyan("Requests & Availability:") + "\n")
 	b.WriteString(fmt.Sprintf("  Total:          %d\n", s.TotalRequests))
-	b.WriteString(fmt.Sprintf("  Success Rate:  %.2f%% (%d successful)\n", s.Availability.SuccessRate, s.Successful))
+	b.WriteString(fmt.Sprintf("  Success Rate:  %.2f%% (%d successful)  [%s]\n",
+		s.Availability.SuccessRate, s.Successful, renderStatusMixBar(st, s.Availability, 20)))
 	b.WriteString(fmt.Sprintf("  Error Rate:     %.2f%% (%d failed)\n", s.Availability.ErrorRate, s.Failed))
 	b.WriteString(fmt.Sprintf("  Status Classes: 2xx: %d | 3xx: %d | 4xx: %d | 5xx: %d\n\n",
 		s.Availability.Count2xx, s.Availability.Count3xx, s.Availability.Count4xx, s.Availability.Count5xx))
@@ -412,4 +459,98 @@ func formatBytes(b int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.2f %cB", float64(b)/float64(div), "KMGTPE"[exp])
+}
+
+func apdexBarColor(score float64) func(string) string {
+	return nil
+}
+
+func renderColoredBar(st styler, pct float64, width int, _ func(string) string) string {
+	bar := renderBar(pct, width)
+	if pct >= 85 {
+		return st.green(bar)
+	}
+	if pct >= 70 {
+		return st.yellow(bar)
+	}
+	return st.red(bar)
+}
+
+func renderPhaseWaterfallBar(st styler, p metrics.LatencyPhaseSummary, total time.Duration, width int) string {
+	if total <= 0 || width <= 0 {
+		return strings.Repeat("░", width)
+	}
+	phases := []struct {
+		dur   time.Duration
+		color func(string) string
+	}{
+		{p.DNS.Avg, st.cyan},
+		{p.TCP.Avg, st.cyan},
+		{p.TLS.Avg, st.yellow},
+		{p.TTFB.Avg, st.green},
+		{p.Content.Avg, st.yellow},
+	}
+	used := 0
+	var b strings.Builder
+	for i, ph := range phases {
+		if ph.dur <= 0 {
+			continue
+		}
+		cols := int((float64(ph.dur) / float64(total)) * float64(width))
+		if cols == 0 {
+			cols = 1
+		}
+		if used+cols > width {
+			cols = width - used
+		}
+		if i == len(phases)-1 && used+cols < width {
+			cols = width - used
+		}
+		if cols > 0 {
+			b.WriteString(ph.color(strings.Repeat("█", cols)))
+			used += cols
+		}
+	}
+	if used < width {
+		b.WriteString(st.dim(strings.Repeat("░", width-used)))
+	}
+	return b.String()
+}
+
+func renderStatusMixBar(st styler, a metrics.AvailabilitySummary, width int) string {
+	tot := a.Count2xx + a.Count3xx + a.Count4xx + a.Count5xx
+	if tot <= 0 || width <= 0 {
+		return st.dim(strings.Repeat("░", width))
+	}
+	parts := []struct {
+		cnt   int64
+		color func(string) string
+	}{
+		{a.Count2xx, st.green},
+		{a.Count3xx, st.cyan},
+		{a.Count4xx, st.yellow},
+		{a.Count5xx, st.red},
+	}
+	used := 0
+	var b strings.Builder
+	for _, pt := range parts {
+		if pt.cnt <= 0 {
+			continue
+		}
+		cols := int((float64(pt.cnt) / float64(tot)) * float64(width))
+		if cols == 0 {
+			cols = 1
+		}
+		if used+cols > width {
+			cols = width - used
+		}
+		if cols > 0 {
+			b.WriteString(pt.color(strings.Repeat("█", cols)))
+			used += cols
+		}
+	}
+	if used < width {
+		b.WriteString(st.dim(strings.Repeat("░", width-used)))
+	}
+	return b.String()
 }

@@ -509,6 +509,7 @@ func (a *tuiApp) runBenchmarkLive() {
 	prevReqs := int64(0)
 	prevTime := start
 	var rpsHistory []float64
+	var p95History []float64
 
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -526,12 +527,17 @@ func (a *tuiApp) runBenchmarkLive() {
 
 		if elapsed > 0 {
 			rpsHistory = append(rpsHistory, curRPS)
-			if len(rpsHistory) > 32 {
-				rpsHistory = rpsHistory[len(rpsHistory)-32:]
+			if len(rpsHistory) > 29 {
+				rpsHistory = rpsHistory[len(rpsHistory)-29:]
+			}
+			p95Ms := float64(progress.LiveP95().Nanoseconds()) / 1e6
+			p95History = append(p95History, p95Ms)
+			if len(p95History) > 29 {
+				p95History = p95History[len(p95History)-29:]
 			}
 		}
 
-		frame := benchmark.RenderTUIFrame(a.cfg, progress, elapsed, totalDur, curRPS, rpsHistory)
+		frame := benchmark.RenderTUIFrameWithGraphs(a.cfg, progress, elapsed, totalDur, curRPS, rpsHistory, p95History)
 		termW, termH := a.termSize()
 		fmt.Fprint(a.out, "\033[H"+centerFrame(frame, termW, termH, 84)+"\033[J")
 	}

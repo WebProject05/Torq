@@ -140,6 +140,11 @@ func (p *Progress) livePercentile(pct float64) time.Duration {
 	return time.Duration(p.MaxLatencyNs.Load())
 }
 
+// LiveP95 returns the current approximate 95th-percentile latency.
+func (p *Progress) LiveP95() time.Duration {
+	return p.livePercentile(0.95)
+}
+
 // startTUITicker runs a clean 250ms alternate-screen dashboard and returns an idempotent stop function.
 func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress, totalDuration time.Duration, out io.Writer) func() {
 	stopCh := make(chan struct{})
@@ -156,6 +161,7 @@ func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress,
 		var prevReqs int64
 		prevTime := start
 		var rpsHistory []float64
+		var p95History []float64
 
 		render := func(now time.Time) {
 			elapsed := now.Sub(start)
@@ -170,12 +176,17 @@ func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress,
 
 			if elapsed > 0 {
 				rpsHistory = append(rpsHistory, curRPS)
-				if len(rpsHistory) > 32 {
-					rpsHistory = rpsHistory[len(rpsHistory)-32:]
+				if len(rpsHistory) > 29 {
+					rpsHistory = rpsHistory[len(rpsHistory)-29:]
+				}
+				p95Ms := float64(progress.LiveP95().Nanoseconds()) / 1e6
+				p95History = append(p95History, p95Ms)
+				if len(p95History) > 29 {
+					p95History = p95History[len(p95History)-29:]
 				}
 			}
 
-			frame := RenderTUIFrame(cfg, progress, elapsed, totalDuration, curRPS, rpsHistory)
+			frame := RenderTUIFrameWithGraphs(cfg, progress, elapsed, totalDuration, curRPS, rpsHistory, p95History)
 			fmt.Fprintf(out, "\033[H%s\033[J", frame)
 		}
 
@@ -205,6 +216,11 @@ func startTUITicker(ctx context.Context, cfg *config.Config, progress *Progress,
 
 // RenderTUIFrame formats the live boxed 2-column benchmark dashboard.
 func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time.Duration, curRPS float64, rpsHistory []float64) string {
+	return RenderTUIFrameWithGraphs(cfg, p, elapsed, totalDuration, curRPS, rpsHistory, nil)
+}
+
+// RenderTUIFrameWithGraphs formats the live boxed 2-column benchmark dashboard with multi-row RPS & latency graphs.
+func RenderTUIFrameWithGraphs(cfg *config.Config, p *Progress, elapsed, totalDuration time.Duration, curRPS float64, rpsHistory, p95History []float64) string {
 	const (
 		leftWidth  = 40
 		rightWidth = 42
@@ -259,37 +275,41 @@ func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	}
 	headerBox := drawBox("", []string{targetLine, progressLine}, totalWidth)
 
-	// Row 1 Left: Throughput & Load
+	// Row 1 Left: Throughput & Load + Live Status Bar (6 lines)
 	bytesPerSec := 0.0
 	if elapsed.Seconds() > 0 {
 		bytesPerSec = float64(p.BytesRead.Load()) / elapsed.Seconds()
 	}
+	errColor := "\033[1;32m"
+	if errs > 0 {
+		errColor = "\033[1;31m"
+	}
+	statusBar := renderStatusRatioBar(p, 14)
 	throughputBox := drawBox("Throughput & Load", []string{
-		fmt.Sprintf("Active Conns:   \033[1m%d\033[0m", conns),
-		fmt.Sprintf("Total Requests: \033[1m%s\033[0m", formatIntWithCommas(reqs)),
-		fmt.Sprintf("Current RPS:    \033[1;32m%s\033[0m  (Avg: %s)", formatFloatWithCommas(curRPS), formatFloatWithCommas(avgRPS)),
-		fmt.Sprintf("Bandwidth:      \033[1;36m%s/s\033[0m", formatLiveBytes(int64(bytesPerSec))),
+		fmt.Sprintf("Conns: \033[1m%-5d\033[0m  Reqs: \033[1m%s\033[0m", conns, formatIntWithCommas(reqs)),
+		fmt.Sprintf("RPS:   \033[1;32m%-8s\033[0m Avg: %s", formatFloatWithCommas(curRPS), formatFloatWithCommas(avgRPS)),
+		fmt.Sprintf("BW:    \033[1;36m%s/s\033[0m", formatLiveBytes(int64(bytesPerSec))),
+		fmt.Sprintf("Errs:  %s%s (%.2f%%)\033[0m", errColor, formatIntWithCommas(errs), errPct),
+		fmt.Sprintf("Mix:   [%s] %d/%d", statusBar, p.Status2xx.Load(), errs),
+		fmt.Sprintf("\033[32m2xx:%-5d\033[0m \033[36m3:%-3d\033[0m \033[33m4:%-3d\033[0m \033[31m5:%-3d\033[0m", p.Status2xx.Load(), p.Status3xx.Load(), p.Status4xx.Load(), p.Status5xx.Load()),
 	}, leftWidth)
 
-	// Row 1 Right: RPS Trend Sparkline
+	// Row 1 Right: Multi-Row RPS Time-Series Graph (6 lines)
 	peakRPS := 0.0
 	for _, v := range rpsHistory {
 		if v > peakRPS {
 			peakRPS = v
 		}
 	}
-	spark := renderSparkline(rpsHistory)
-	if spark == "" {
-		spark = "▁"
+	rpsGraphRows := renderMultiRowGraph(rpsHistory, 4, 29, "\033[36m", formatCompactFloat)
+	trendLines := []string{
+		fmt.Sprintf("Peak: \033[1m%-8s\033[0m Now: \033[1;32m%s\033[0m", formatCompactFloat(peakRPS), formatCompactFloat(curRPS)),
 	}
-	trendBox := drawBox("RPS Trend", []string{
-		fmt.Sprintf("Peak: \033[1m%-10s\033[0m  Now: \033[1;32m%s\033[0m", formatFloatWithCommas(peakRPS), formatFloatWithCommas(curRPS)),
-		"",
-		fmt.Sprintf("\033[36m%s\033[0m", spark),
-		fmt.Sprintf("\033[2m%-*s\033[0m", rightWidth-4, "recent 250ms intervals"),
-	}, rightWidth)
+	trendLines = append(trendLines, rpsGraphRows...)
+	trendLines = append(trendLines, "\033[2mtime ─────────────────────────> now\033[0m")
+	trendBox := drawBox("RPS Time-Series", trendLines, rightWidth)
 
-	// Row 2 Left: Latency
+	// Row 2 Left: Latency & Live Histogram (6 lines)
 	avgLat := time.Duration(0)
 	if reqs > 0 {
 		avgLat = time.Duration(p.TotalLatencyNs.Load() / reqs)
@@ -300,22 +320,50 @@ func RenderTUIFrame(cfg *config.Config, p *Progress, elapsed, totalDuration time
 	p95 := p.livePercentile(0.95)
 	p99 := p.livePercentile(0.99)
 
-	latencyBox := drawBox("Latency", []string{
-		fmt.Sprintf("Min: %-10s  P50: \033[1m%-10s\033[0m", formatShortDuration(minLat), formatShortDuration(p50)),
-		fmt.Sprintf("Avg: %-10s  P95: \033[1;33m%-10s\033[0m", formatShortDuration(avgLat), formatShortDuration(p95)),
-		fmt.Sprintf("Max: %-10s  P99: \033[1;31m%-10s\033[0m", formatShortDuration(maxLat), formatShortDuration(p99)),
+	fastCnt, medCnt, slowCnt, distTot := liveLatencyDist(p)
+	distLine := func(label, color string, cnt int64) string {
+		pct := 0.0
+		if distTot > 0 {
+			pct = float64(cnt) * 100.0 / float64(distTot)
+		}
+		bar := renderTUIBar(pct, 14)
+		return fmt.Sprintf("%-7s %s%s\033[0m %5.1f%%", label, color, bar, pct)
+	}
+
+	latencyBox := drawBox("Latency & Distribution", []string{
+		fmt.Sprintf("Min: %-9s P50: \033[1m%-9s\033[0m", formatShortDuration(minLat), formatShortDuration(p50)),
+		fmt.Sprintf("Avg: %-9s P95: \033[1;33m%-9s\033[0m", formatShortDuration(avgLat), formatShortDuration(p95)),
+		fmt.Sprintf("Max: %-9s P99: \033[1;31m%-9s\033[0m", formatShortDuration(maxLat), formatShortDuration(p99)),
+		distLine("<10ms", "\033[32m", fastCnt),
+		distLine("10-100m", "\033[33m", medCnt),
+		distLine(">100ms", "\033[31m", slowCnt),
 	}, leftWidth)
 
-	// Row 2 Right: Responses & Errors
-	errColor := "\033[1;32m"
-	if errs > 0 {
-		errColor = "\033[1;31m"
+	// Row 2 Right: Multi-Row P95 Latency Graph (6 lines)
+	if len(p95History) == 0 {
+		p95Ms := float64(p95.Nanoseconds()) / 1e6
+		p95History = []float64{p95Ms}
 	}
-	statusBox := drawBox("Responses & Errors", []string{
-		fmt.Sprintf("\033[32m2xx:\033[0m %-9d  \033[36m3xx:\033[0m %-9d", p.Status2xx.Load(), p.Status3xx.Load()),
-		fmt.Sprintf("\033[33m4xx:\033[0m %-9d  \033[31m5xx:\033[0m %-9d", p.Status4xx.Load(), p.Status5xx.Load()),
-		fmt.Sprintf("Errors: %s%s (%.2f%%)\033[0m  Net: %d", errColor, formatIntWithCommas(errs), errPct, p.TransportErr.Load()),
-	}, rightWidth)
+	peakP95 := 0.0
+	for _, v := range p95History {
+		if v > peakP95 {
+			peakP95 = v
+		}
+	}
+	curP95 := p95History[len(p95History)-1]
+	latGraphColor := "\033[32m"
+	if curP95 >= 250 {
+		latGraphColor = "\033[31m"
+	} else if curP95 >= 50 {
+		latGraphColor = "\033[33m"
+	}
+	p95GraphRows := renderMultiRowGraph(p95History, 4, 29, latGraphColor, formatCompactMs)
+	p95Lines := []string{
+		fmt.Sprintf("Now: \033[1;33m%-7s\033[0m Peak: \033[1m%-7s\033[0m NetErr: %d", formatCompactMs(curP95), formatCompactMs(peakP95), p.TransportErr.Load()),
+	}
+	p95Lines = append(p95Lines, p95GraphRows...)
+	p95Lines = append(p95Lines, "\033[2mP95 latency (250ms buckets) ───> now\033[0m")
+	statusBox := drawBox("P95 Latency Graph", p95Lines, rightWidth)
 
 	var b strings.Builder
 	for _, line := range headerBox {
@@ -482,4 +530,152 @@ func formatShortDuration(d time.Duration) string {
 		return fmt.Sprintf("%.2fms", float64(d.Nanoseconds())/1000000.0)
 	}
 	return fmt.Sprintf("%.2fs", d.Seconds())
+}
+
+func renderMultiRowGraph(values []float64, rows, cols int, color string, fmtAxis func(float64) string) []string {
+	if rows < 2 {
+		rows = 2
+	}
+	if cols < 4 {
+		cols = 4
+	}
+	blocks := []rune(" ▁▂▃▄▅▆▇█")
+
+	// Take up to last `cols` samples, left-padded with zeros if fewer.
+	samples := make([]float64, cols)
+	if len(values) > 0 {
+		start := 0
+		if len(values) > cols {
+			start = len(values) - cols
+		}
+		offset := cols - (len(values) - start)
+		for i := start; i < len(values); i++ {
+			v := values[i]
+			if v < 0 {
+				v = 0
+			}
+			samples[offset+(i-start)] = v
+		}
+	}
+
+	maxVal := 0.0
+	for _, v := range samples {
+		if v > maxVal {
+			maxVal = v
+		}
+	}
+	if maxVal <= 0 {
+		maxVal = 1
+	}
+
+	out := make([]string, rows)
+	for r := 0; r < rows; r++ {
+		// r=0 is top row, r=rows-1 is bottom row
+		rowIdxFromBottom := rows - 1 - r
+		var axis string
+		switch r {
+		case 0:
+			axis = fmt.Sprintf("%6s", fmtAxis(maxVal))
+		case rows / 2:
+			axis = fmt.Sprintf("%6s", fmtAxis(maxVal/2.0))
+		case rows - 1:
+			axis = fmt.Sprintf("%6s", fmtAxis(0))
+		default:
+			axis = "      "
+		}
+
+		var bar strings.Builder
+		for _, v := range samples {
+			// Height in total sub-steps (rows * 8)
+			totalUnits := (v / maxVal) * float64(rows*8)
+			cellUnits := totalUnits - float64(rowIdxFromBottom*8)
+			if cellUnits <= 0 {
+				bar.WriteRune(' ')
+			} else if cellUnits >= 8 {
+				bar.WriteRune('█')
+			} else {
+				idx := int(math.Round(cellUnits))
+				if idx < 1 {
+					idx = 1
+				}
+				if idx > 8 {
+					idx = 8
+				}
+				bar.WriteRune(blocks[idx])
+			}
+		}
+		out[r] = fmt.Sprintf("\033[2m%s│\033[0m%s%s\033[0m", axis, color, bar.String())
+	}
+	return out
+}
+
+func renderStatusRatioBar(p *Progress, width int) string {
+	s2 := p.Status2xx.Load()
+	s3 := p.Status3xx.Load()
+	s4 := p.Status4xx.Load()
+	s5 := p.Status5xx.Load() + p.TransportErr.Load()
+	tot := s2 + s3 + s4 + s5
+	if tot <= 0 {
+		return "\033[2m" + strings.Repeat("░", width) + "\033[0m"
+	}
+	n2 := int(math.Round(float64(s2) / float64(tot) * float64(width)))
+	n3 := int(math.Round(float64(s3) / float64(tot) * float64(width)))
+	n4 := int(math.Round(float64(s4) / float64(tot) * float64(width)))
+	n5 := width - n2 - n3 - n4
+	if n5 < 0 {
+		n5 = 0
+		for n2+n3+n4 > width {
+			if n2 > 0 {
+				n2--
+			} else if n3 > 0 {
+				n3--
+			} else if n4 > 0 {
+				n4--
+			}
+		}
+	}
+	return "\033[32m" + strings.Repeat("█", n2) +
+		"\033[36m" + strings.Repeat("█", n3) +
+		"\033[33m" + strings.Repeat("█", n4) +
+		"\033[31m" + strings.Repeat("█", n5) + "\033[0m"
+}
+
+func liveLatencyDist(p *Progress) (fast, med, slow, total int64) {
+	b10ms := latencyToLiveBucket(10 * time.Millisecond)
+	b100ms := latencyToLiveBucket(100 * time.Millisecond)
+	for i := 0; i < liveBuckets; i++ {
+		c := p.LatBuckets[i].Load()
+		total += c
+		if i < b10ms {
+			fast += c
+		} else if i < b100ms {
+			med += c
+		} else {
+			slow += c
+		}
+	}
+	return fast, med, slow, total
+}
+
+func formatCompactFloat(v float64) string {
+	if v >= 1_000_000 {
+		return fmt.Sprintf("%.1fM", v/1_000_000)
+	}
+	if v >= 1000 {
+		return fmt.Sprintf("%.1fk", v/1000)
+	}
+	if v >= 10 {
+		return fmt.Sprintf("%.0f", v)
+	}
+	return fmt.Sprintf("%.1f", v)
+}
+
+func formatCompactMs(v float64) string {
+	if v >= 1000 {
+		return fmt.Sprintf("%.1fs", v/1000.0)
+	}
+	if v >= 10 {
+		return fmt.Sprintf("%.0fms", v)
+	}
+	return fmt.Sprintf("%.1fms", v)
 }

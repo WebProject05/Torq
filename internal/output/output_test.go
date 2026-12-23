@@ -143,6 +143,9 @@ func TestPrintTerminal(t *testing.T) {
 	if !strings.Contains(out, "Latency Distribution:") || !strings.Contains(out, "1-5ms") {
 		t.Errorf("expected Latency Distribution histogram in output")
 	}
+	if !strings.Contains(out, "End-to-End [") || !strings.Contains(out, "█") {
+		t.Errorf("expected graphical waterfall and percentile bars in output")
+	}
 	if !strings.Contains(out, "Baseline Comparison (vs baseline.json):") {
 		t.Errorf("expected Baseline Comparison section in output")
 	}

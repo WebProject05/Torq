@@ -198,10 +198,19 @@ func TestRenderTUIFrame(t *testing.T) {
 		Method: "GET",
 	}
 
-	frame := RenderTUIFrame(cfg, p, 5*time.Second, 10*time.Second, 500.0, []float64{100, 300, 500})
-	for _, want := range []string{"TORQ LIVE", "http://localhost:3000/api", "Active Conns:", "Throughput & Load", "RPS Trend", "Latency", "Responses & Errors", "╭─", "╰─"} {
+	frame := RenderTUIFrameWithGraphs(cfg, p, 5*time.Second, 10*time.Second, 500.0, []float64{100, 300, 500}, []float64{12.5, 25.0, 40.0})
+	for _, want := range []string{"TORQ LIVE", "http://localhost:3000/api", "Throughput & Load", "RPS Time-Series", "Latency & Distribution", "P95 Latency Graph", "<10ms", "10-100m", ">100ms", "╭─", "╰─"} {
 		if !strings.Contains(frame, want) {
 			t.Errorf("expected %q in TUI frame, got:\n%s", want, frame)
+		}
+	}
+	// Verify every box row has identical visible width (84)
+	for idx, line := range strings.Split(frame, "\n") {
+		plain := strings.TrimSuffix(line, "\033[K")
+		if strings.Contains(plain, "╭") || strings.Contains(plain, "│") || strings.Contains(plain, "╰") {
+			if w := visibleLen(plain); w != 84 {
+				t.Errorf("line %d visible width = %d, want 84: %q", idx, w, plain)
+			}
 		}
 	}
 }
